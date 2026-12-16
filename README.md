@@ -1,1 +1,47 @@
 # Nexus
+
+**AI-Native Collaborative Knowledge Workspace with a Self-Healing Platform**
+
+Nexus is a multi-tenant collaborative knowledge workspace built phase by phase with production-grade engineering: real-time CRDT co-editing, permission-aware hybrid RAG, cost-controlled AI agents, OpenTelemetry observability, and an approval-gated self-healing remediation platform.
+
+## Roadmap Status
+
+- [ ] **Phase 1 — Foundations** *(In Progress)*: Monorepo, CI, Docker Compose, OIDC auth, multi-tenant RBAC, PostgreSQL schema, API gateway, and basic rich-text editor.
+- [ ] **Phase 2 — Real-Time Collaboration**: Yjs sync service, presence, comments, version history, offline sync, snapshot compaction.
+- [ ] **Phase 3 — Knowledge & AI**: Kafka event bus, schema registry, indexer, hybrid search with in-query ACL filtering, RAG chat with citations, CI eval gate.
+- [ ] **Phase 4 — Agents & Cost Control**: Approval-gated edit agents, LLM router, semantic/response caching, per-tenant budgets.
+- [ ] **Phase 5 — Platform & Incidents**: Full OpenTelemetry telemetry pipeline, anomaly detection, runbook RAG incident engine, allowlisted remediator with audit log.
+- [ ] **Phase 6 — Deploy & Harden**: Kubernetes/Helm/Terraform/ArgoCD canary releases, load/chaos/security testing, published benchmarks.
+
+## Repository Structure
+
+```text
+nexus/
+├── README.md
+├── docs/
+│   ├── architecture/        # System & phase architecture diagrams and specs
+│   ├── adr/                 # Architecture Decision Records
+│   ├── runbooks/            # Operational runbooks (Phase 5+)
+│   ├── benchmarks/          # Load, search, cost, and recovery benchmarks (Phase 6)
+│   └── threat-model.md      # Security threat model
+├── apps/
+│   └── web/                 # Next.js, TypeScript, TipTap, Yjs, TanStack Query, Tailwind
+├── services/
+│   ├── gateway/             # API Gateway: JWT validation, rate limits, tenant quotas
+│   └── core-api/            # FastAPI: orgs, workspaces, pages, RBAC, Postgres + Redis
+├── packages/
+│   ├── api-types/           # Generated TypeScript API types from OpenAPI
+│   └── shared-config/       # Shared lint/TS/config presets
+├── infra/
+│   └── docker/              # Local development Docker Compose and configs
+├── tests/                   # Cross-service integration, e2e, and permission-leak suites
+└── .github/workflows/       # CI pipelines
+```
+
+## Documentation
+
+- [System Architecture Overview](docs/architecture/overview.md)
+- [ADR 0001: Monorepo Layout and Phase 1 Stack](docs/adr/0001-monorepo-and-phase1-stack.md)
+- [ADR 0002: Multi-Tenancy, RBAC, and ACL Model](docs/adr/0002-tenancy-rbac-and-acl-model.md)
+- [Threat Model](docs/threat-model.md)
+

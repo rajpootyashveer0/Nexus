@@ -1,0 +1,12 @@
+{
+  "name": "@nexus/api-types",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Generated TypeScript API types from Core API OpenAPI schema",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "generate": "openapi-typescript http://localhost:8000/openapi.json -o src/core-api.d.ts"
+  }
+}
+
