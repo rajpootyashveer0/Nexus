@@ -18,18 +18,18 @@ staticClients:
 
 enablePasswordDB: true
 
-# Local development test users only (bcrypt hash for plaintext password: "password")
+# Local development test users only (bcrypt hash for plaintext password: "NexusDev#2026!")
 staticPasswords:
   - email: owner@nexus.local
-    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    hash: "$2a$10$ffroPWouEzBzo.aZ.nDTV.iyJnGjj7ooL8WPMJp.lv7c2NQ8InY92"
     username: owner
     userID: "dex-user-owner"
   - email: editor@nexus.local
-    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    hash: "$2a$10$ffroPWouEzBzo.aZ.nDTV.iyJnGjj7ooL8WPMJp.lv7c2NQ8InY92"
     username: editor
     userID: "dex-user-editor"
   - email: viewer@nexus.local
-    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    hash: "$2a$10$ffroPWouEzBzo.aZ.nDTV.iyJnGjj7ooL8WPMJp.lv7c2NQ8InY92"
     username: viewer
     userID: "dex-user-viewer"
 
