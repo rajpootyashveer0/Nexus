@@ -18,7 +18,7 @@ staticClients:
 
 enablePasswordDB: true
 
-# Local development test users only (password for all three: "nexus-dev-pass")
+# Local development test users only (bcrypt hash for plaintext password: "password")
 staticPasswords:
   - email: owner@nexus.local
     hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
