@@ -6,8 +6,8 @@ Nexus is a multi-tenant collaborative knowledge workspace built phase by phase w
 
 ## Roadmap Status
 
-- [ ] **Phase 1 — Foundations** *(In Progress)*: Monorepo, CI, Docker Compose, OIDC auth, multi-tenant RBAC, PostgreSQL schema, API gateway, and basic rich-text editor.
-- [ ] **Phase 2 — Real-Time Collaboration**: Yjs sync service, presence, comments, version history, offline sync, snapshot compaction.
+- [x] **Phase 1 — Foundations**: Monorepo, CI, Docker Compose, OIDC auth (Dex), multi-tenant RBAC, PostgreSQL schema + Alembic migrations, API gateway, and TipTap rich-text editor.
+- [ ] **Phase 2 — Real-Time Collaboration** *(Next)*: Yjs sync service, presence, comments, version history, offline sync, snapshot compaction.
 - [ ] **Phase 3 — Knowledge & AI**: Kafka event bus, schema registry, indexer, hybrid search with in-query ACL filtering, RAG chat with citations, CI eval gate.
 - [ ] **Phase 4 — Agents & Cost Control**: Approval-gated edit agents, LLM router, semantic/response caching, per-tenant budgets.
 - [ ] **Phase 5 — Platform & Incidents**: Full OpenTelemetry telemetry pipeline, anomaly detection, runbook RAG incident engine, allowlisted remediator with audit log.
@@ -36,6 +36,31 @@ nexus/
 │   └── docker/              # Local development Docker Compose and configs
 ├── tests/                   # Cross-service integration, e2e, and permission-leak suites
 └── .github/workflows/       # CI pipelines
+```
+
+## Quickstart (Phase 1 Local Stack)
+
+```bash
+cp .env.example .env
+cd infra/docker
+docker-compose up --build
+```
+
+- Web App: `http://localhost:3000` (OIDC sign-in via Dex; dev accounts documented in [infra/docker/README.md](infra/docker/README.md))
+- API Gateway: `http://localhost:8080/healthz`
+- Core API: `http://localhost:8000/docs`
+
+## Running Checks Locally
+
+```bash
+# Core API (Python)
+services/core-api/.venv/Scripts/ruff check services/core-api/app services/core-api/tests services/core-api/migrations
+services/core-api/.venv/Scripts/pytest services/core-api/tests -v
+
+# Gateway & Web (Node.js workspaces)
+npm run lint
+npm run build
+npm run test
 ```
 
 ## Documentation

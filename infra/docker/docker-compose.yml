@@ -1,0 +1,108 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nexus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexus_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-nexus}
+    ports:
+      - "5432:5432"
+    volumes:
+      - nexus_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexus} -d ${POSTGRES_DB:-nexus}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    ports:
+      - "5556:5556"
+    environment:
+      DEX_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-nexus_dev_oidc_secret}
+    volumes:
+      - ./dex-config.yaml:/etc/dex/config.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5556/dex/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  core-api:
+    build:
+      context: ../../services/core-api
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:-nexus_dev_password}@postgres:5432/${POSTGRES_DB:-nexus}
+      REDIS_URL: redis://redis:6379/0
+      OIDC_ISSUER_URL: http://localhost:5556/dex
+      OIDC_JWKS_URL: http://dex:5556/dex/keys
+      OIDC_AUDIENCE: ${OIDC_CLIENT_ID:-nexus-web}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-nexus_dev_internal_secret}
+      OTEL_ENABLED: "true"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      dex:
+        condition: service_healthy
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: services/gateway/Dockerfile
+    environment:
+      PORT: "8080"
+      CORE_API_URL: http://core-api:8000
+      REDIS_URL: redis://redis:6379/0
+      OIDC_ISSUER_URL: http://localhost:5556/dex
+      OIDC_JWKS_URL: http://dex:5556/dex/keys
+      OIDC_AUDIENCE: ${OIDC_CLIENT_ID:-nexus-web}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-nexus_dev_internal_secret}
+      CORS_ORIGIN: http://localhost:3000
+      OTEL_ENABLED: "true"
+    ports:
+      - "8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+      dex:
+        condition: service_healthy
+      core-api:
+        condition: service_started
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      OIDC_PUBLIC_ISSUER_URL: http://localhost:5556/dex
+      OIDC_ISSUER_URL: http://localhost:5556/dex
+      OIDC_TOKEN_URL: http://dex:5556/dex/token
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-nexus-web}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-nexus_dev_oidc_secret}
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - gateway
+      - dex
+
+volumes:
+  nexus_pgdata:
+

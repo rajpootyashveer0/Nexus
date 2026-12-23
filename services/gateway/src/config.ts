@@ -1,0 +1,38 @@
+export interface GatewayConfig {
+  port: number;
+  host: string;
+  serviceName: string;
+  environment: string;
+  logLevel: string;
+  coreApiUrl: string;
+  redisUrl: string;
+  oidcIssuerUrl: string;
+  oidcJwksUrl: string;
+  oidcAudience: string;
+  internalAuthSecret: string | undefined;
+  rateLimitMaxRpm: number;
+  corsOrigin: string;
+  otelExporterOtlpEndpoint: string | undefined;
+  otelEnabled: boolean;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig {
+  return {
+    port: Number(env.PORT ?? 8080),
+    host: env.HOST ?? "0.0.0.0",
+    serviceName: env.OTEL_SERVICE_NAME ?? "nexus-gateway",
+    environment: env.NODE_ENV ?? "development",
+    logLevel: env.LOG_LEVEL ?? "info",
+    coreApiUrl: (env.CORE_API_URL ?? "http://localhost:8000").replace(/\/+$/, ""),
+    redisUrl: env.REDIS_URL ?? "redis://localhost:6379/0",
+    oidcIssuerUrl: env.OIDC_ISSUER_URL ?? "http://localhost:5556/dex",
+    oidcJwksUrl: env.OIDC_JWKS_URL ?? "http://localhost:5556/dex/keys",
+    oidcAudience: env.OIDC_AUDIENCE ?? "nexus-web",
+    internalAuthSecret: env.INTERNAL_AUTH_SECRET,
+    rateLimitMaxRpm: Number(env.RATE_LIMIT_MAX_RPM ?? 120),
+    corsOrigin: env.CORS_ORIGIN ?? "http://localhost:3000",
+    otelExporterOtlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+    otelEnabled: env.OTEL_ENABLED !== "false",
+  };
+}
+

@@ -1,0 +1,443 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Building2, FileText, FolderKanban, LogOut, Plus, Shield, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, ApiError } from "@/lib/api";
+import { canEditPage, canManageWorkspace, type WorkspaceRole } from "@/lib/rbac";
+import { PageEditor } from "./PageEditor";
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}
+
+export function WorkspaceShell() {
+  const queryClient = useQueryClient();
+  const [selectedOrgId, setSelectedOrgId] = useState<string | null>(null);
+  const [selectedWsId, setSelectedWsId] = useState<string | null>(null);
+  const [selectedPageId, setSelectedPageId] = useState<string | null>(null);
+
+  const [newOrgName, setNewOrgName] = useState("");
+  const [newWsName, setNewWsName] = useState("");
+  const [newPageTitle, setNewPageTitle] = useState("");
+  const [memberEmail, setMemberEmail] = useState("");
+  const [memberRole, setMemberRole] = useState<WorkspaceRole>("editor");
+  const [showMembers, setShowMembers] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const meQuery = useQuery({ queryKey: ["me"], queryFn: api.me });
+  const orgsQuery = useQuery({
+    queryKey: ["orgs"],
+    queryFn: api.listOrgs,
+    enabled: meQuery.isSuccess,
+  });
+
+  useEffect(() => {
+    if (orgsQuery.data && orgsQuery.data.length > 0 && !selectedOrgId) {
+      setSelectedOrgId(orgsQuery.data[0].id);
+    }
+  }, [orgsQuery.data, selectedOrgId]);
+
+  const workspacesQuery = useQuery({
+    queryKey: ["workspaces", selectedOrgId],
+    queryFn: () => api.listWorkspaces(selectedOrgId!),
+    enabled: Boolean(selectedOrgId),
+  });
+
+  useEffect(() => {
+    if (workspacesQuery.data && workspacesQuery.data.length > 0) {
+      const stillValid = workspacesQuery.data.some((w) => w.id === selectedWsId);
+      if (!stillValid) {
+        setSelectedWsId(workspacesQuery.data[0].id);
+      }
+    } else {
+      setSelectedWsId(null);
+    }
+  }, [workspacesQuery.data, selectedWsId]);
+
+  const pagesQuery = useQuery({
+    queryKey: ["pages", selectedWsId],
+    queryFn: () => api.listPages(selectedWsId!),
+    enabled: Boolean(selectedWsId),
+  });
+
+  useEffect(() => {
+    if (pagesQuery.data && pagesQuery.data.length > 0) {
+      const stillValid = pagesQuery.data.some((p) => p.id === selectedPageId);
+      if (!stillValid) {
+        setSelectedPageId(pagesQuery.data[0].id);
+      }
+    } else {
+      setSelectedPageId(null);
+    }
+  }, [pagesQuery.data, selectedPageId]);
+
+  const activePageQuery = useQuery({
+    queryKey: ["page", selectedPageId],
+    queryFn: () => api.getPage(selectedPageId!),
+    enabled: Boolean(selectedPageId),
+  });
+
+  const membersQuery = useQuery({
+    queryKey: ["members", selectedWsId],
+    queryFn: () => api.listWorkspaceMembers(selectedWsId!),
+    enabled: Boolean(selectedWsId) && showMembers,
+  });
+
+  const createOrgMutation = useMutation({
+    mutationFn: api.createOrg,
+    onSuccess: (org) => {
+      queryClient.invalidateQueries({ queryKey: ["orgs"] });
+      setSelectedOrgId(org.id);
+      setNewOrgName("");
+    },
+  });
+
+  const createWsMutation = useMutation({
+    mutationFn: (payload: { name: string; slug: string }) =>
+      api.createWorkspace(selectedOrgId!, payload),
+    onSuccess: (ws) => {
+      queryClient.invalidateQueries({ queryKey: ["workspaces", selectedOrgId] });
+      setSelectedWsId(ws.id);
+      setNewWsName("");
+    },
+  });
+
+  const createPageMutation = useMutation({
+    mutationFn: (title: string) => api.createPage(selectedWsId!, { title }),
+    onSuccess: (page) => {
+      queryClient.invalidateQueries({ queryKey: ["pages", selectedWsId] });
+      setSelectedPageId(page.id);
+      setNewPageTitle("");
+    },
+  });
+
+  const updatePageMutation = useMutation({
+    mutationFn: (payload: {
+      title: string;
+      content_json: Record<string, unknown>;
+      content_text: string;
+      expected_version: number;
+    }) => api.updatePage(selectedPageId!, payload),
+    onSuccess: (updated) => {
+      setSaveError(null);
+      queryClient.setQueryData(["page", updated.id], updated);
+      queryClient.invalidateQueries({ queryKey: ["pages", selectedWsId] });
+    },
+    onError: (err) => {
+      setSaveError(err instanceof Error ? err.message : "Failed to save page");
+    },
+  });
+
+  const addMemberMutation = useMutation({
+    mutationFn: (payload: { email: string; role: WorkspaceRole }) =>
+      api.addWorkspaceMember(selectedWsId!, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["members", selectedWsId] });
+      setMemberEmail("");
+    },
+  });
+
+  if (meQuery.isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-slate-400">
+        Loading Nexus workspace...
+      </div>
+    );
+  }
+
+  if (meQuery.isError) {
+    const isUnauth = meQuery.error instanceof ApiError && meQuery.error.status === 401;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-6">
+        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/70 p-8 shadow-2xl">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-300">
+            <Shield className="h-3.5 w-3.5" /> Nexus Knowledge Workspace
+          </div>
+          <h1 className="text-2xl font-bold text-slate-50">Sign in to Nexus</h1>
+          <p className="mt-2 text-sm text-slate-400">
+            {isUnauth
+              ? "Authenticate via OIDC to access your organizations, workspaces, and collaborative pages."
+              : meQuery.error.message}
+          </p>
+          <a
+            href="/api/auth/login"
+            className="mt-6 flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500"
+          >
+            Continue with OIDC Sign-In
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  const activeWorkspace = workspacesQuery.data?.find((w) => w.id === selectedWsId) ?? null;
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-slate-950 text-slate-100">
+      <aside className="flex w-72 flex-col border-r border-slate-800 bg-slate-900/40">
+        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+          <div>
+            <p className="text-sm font-semibold text-slate-100">Nexus</p>
+            <p className="text-xs text-slate-400">{meQuery.data?.email}</p>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              await fetch("/api/auth/logout", { method: "POST" });
+              window.location.reload();
+            }}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+            title="Sign out"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-4 overflow-y-auto p-4">
+          {/* Organizations */}
+          <div>
+            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <Building2 className="h-3.5 w-3.5" /> Organization
+            </label>
+            <select
+              value={selectedOrgId ?? ""}
+              onChange={(e) => setSelectedOrgId(e.target.value || null)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm text-slate-100"
+            >
+              {orgsQuery.data?.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {org.name} ({org.role})
+                </option>
+              ))}
+            </select>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const slug = slugify(newOrgName);
+                if (newOrgName.trim() && slug) {
+                  createOrgMutation.mutate({ name: newOrgName.trim(), slug });
+                }
+              }}
+              className="mt-2 flex gap-1.5"
+            >
+              <input
+                type="text"
+                value={newOrgName}
+                onChange={(e) => setNewOrgName(e.target.value)}
+                placeholder="New org name"
+                className="flex-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-xs text-slate-200 placeholder-slate-600"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-200 hover:bg-slate-700"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          </div>
+
+          {/* Workspaces */}
+          {selectedOrgId && (
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <FolderKanban className="h-3.5 w-3.5" /> Workspaces
+                </span>
+                {activeWorkspace && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMembers((v) => !v)}
+                    className="inline-flex items-center gap-1 text-xs text-indigo-400 hover:text-indigo-300"
+                  >
+                    <Users className="h-3 w-3" /> Members
+                  </button>
+                )}
+              </div>
+              <div className="space-y-1">
+                {workspacesQuery.data?.map((ws) => (
+                  <button
+                    key={ws.id}
+                    type="button"
+                    onClick={() => setSelectedWsId(ws.id)}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm transition ${
+                      ws.id === selectedWsId
+                        ? "bg-indigo-600/20 text-indigo-200"
+                        : "text-slate-300 hover:bg-slate-800/70"
+                    }`}
+                  >
+                    <span className="truncate">{ws.name}</span>
+                    <span className="text-[11px] uppercase text-slate-500">{ws.role}</span>
+                  </button>
+                ))}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const slug = slugify(newWsName);
+                  if (newWsName.trim() && slug) {
+                    createWsMutation.mutate({ name: newWsName.trim(), slug });
+                  }
+                }}
+                className="mt-2 flex gap-1.5"
+              >
+                <input
+                  type="text"
+                  value={newWsName}
+                  onChange={(e) => setNewWsName(e.target.value)}
+                  placeholder="New workspace"
+                  className="flex-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-xs text-slate-200 placeholder-slate-600"
+                />
+                <button
+                  type="submit"
+                  className="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-200 hover:bg-slate-700"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* Pages */}
+          {selectedWsId && (
+            <div>
+              <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <FileText className="h-3.5 w-3.5" /> Pages
+              </span>
+              <div className="space-y-1">
+                {pagesQuery.data?.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedPageId(p.id)}
+                    className={`flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-sm transition ${
+                      p.id === selectedPageId
+                        ? "bg-slate-800 text-slate-100"
+                        : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                    }`}
+                  >
+                    <span className="truncate">{p.title}</span>
+                  </button>
+                ))}
+              </div>
+              {canEditPage(activeWorkspace?.role) && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (newPageTitle.trim()) {
+                      createPageMutation.mutate(newPageTitle.trim());
+                    }
+                  }}
+                  className="mt-2 flex gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={newPageTitle}
+                    onChange={(e) => setNewPageTitle(e.target.value)}
+                    placeholder="New page title"
+                    className="flex-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-xs text-slate-200 placeholder-slate-600"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-indigo-600 px-2 py-1 text-xs text-white hover:bg-indigo-500"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+      </aside>
+
+      <main className="flex flex-1 flex-col overflow-hidden">
+        {showMembers && activeWorkspace && (
+          <div className="border-b border-slate-800 bg-slate-900/60 px-6 py-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-200">
+                Members — {activeWorkspace.name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowMembers(false)}
+                className="text-xs text-slate-400 hover:text-slate-200"
+              >
+                Close
+              </button>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {membersQuery.data?.map((m) => (
+                <span
+                  key={m.user_id}
+                  className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-300"
+                >
+                  {m.email} · <strong>{m.role}</strong>
+                </span>
+              ))}
+            </div>
+            {canManageWorkspace(activeWorkspace.role) && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (memberEmail.trim()) {
+                    addMemberMutation.mutate({ email: memberEmail.trim(), role: memberRole });
+                  }
+                }}
+                className="mt-3 flex flex-wrap items-center gap-2"
+              >
+                <input
+                  type="email"
+                  value={memberEmail}
+                  onChange={(e) => setMemberEmail(e.target.value)}
+                  placeholder="teammate@company.com"
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-200"
+                />
+                <select
+                  value={memberRole}
+                  onChange={(e) => setMemberRole(e.target.value as WorkspaceRole)}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+                >
+                  <option value="editor">editor</option>
+                  <option value="viewer">viewer</option>
+                  <option value="owner">owner</option>
+                </select>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500"
+                >
+                  Assign Role
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+
+        {activePageQuery.data ? (
+          <PageEditor
+            page={activePageQuery.data}
+            onSave={async (payload) => {
+              await updatePageMutation.mutateAsync(payload);
+            }}
+            isSaving={updatePageMutation.isPending}
+            saveError={saveError}
+          />
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-slate-500">
+            <FileText className="mb-3 h-10 w-10 text-slate-700" />
+            <p className="text-sm">
+              {selectedWsId
+                ? "Select or create a page in this workspace to start editing."
+                : "Create an organization and workspace on the left to get started."}
+            </p>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+

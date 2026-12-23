@@ -1,0 +1,184 @@
+"""Pydantic v2 request and response schemas for Core API."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models.tenancy import OrgRole, ShareRole, WorkspaceRole
+
+EmailAddress = Annotated[
+    str,
+    Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
+]
+
+
+class UserResponse(BaseModel):
+    """Authenticated user profile."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    oidc_subject: str
+    email: str
+    display_name: str
+    created_at: datetime
+
+
+class TenantQuotaResponse(BaseModel):
+    """Per-organization quota limits."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    organization_id: uuid.UUID
+    max_workspaces: int
+    max_pages: int
+    max_requests_per_minute: int
+    updated_at: datetime
+
+
+class TenantQuotaUpdate(BaseModel):
+    """Update organization quotas (org owner only)."""
+
+    max_workspaces: int | None = Field(default=None, ge=1, le=10000)
+    max_pages: int | None = Field(default=None, ge=1, le=1000000)
+    max_requests_per_minute: int | None = Field(default=None, ge=10, le=100000)
+
+
+class OrganizationCreate(BaseModel):
+    """Create a new organization tenant."""
+
+    name: str = Field(min_length=2, max_length=120)
+    slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+class OrganizationResponse(BaseModel):
+    """Organization summary with caller role."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    slug: str
+    role: OrgRole | None = None
+    created_at: datetime
+
+
+class OrganizationMemberAdd(BaseModel):
+    """Add or update a user's membership in an organization."""
+
+    email: EmailAddress
+    role: OrgRole = OrgRole.MEMBER
+
+
+class OrganizationMemberResponse(BaseModel):
+    """Organization member entry."""
+
+    user_id: uuid.UUID
+    email: str
+    display_name: str
+    role: OrgRole
+    created_at: datetime
+
+
+class WorkspaceCreate(BaseModel):
+    """Create a workspace inside an organization."""
+
+    name: str = Field(min_length=2, max_length=120)
+    slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    description: str | None = Field(default=None, max_length=500)
+
+
+class WorkspaceResponse(BaseModel):
+    """Workspace response with caller effective role."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    name: str
+    slug: str
+    description: str | None
+    role: WorkspaceRole | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class WorkspaceMemberAdd(BaseModel):
+    """Add or update a workspace member's RBAC role."""
+
+    email: EmailAddress
+    role: WorkspaceRole
+
+
+class WorkspaceMemberResponse(BaseModel):
+    """Workspace member entry."""
+
+    user_id: uuid.UUID
+    email: str
+    display_name: str
+    role: WorkspaceRole
+    created_at: datetime
+
+
+class PageCreate(BaseModel):
+    """Create a page inside a workspace."""
+
+    title: str = Field(min_length=1, max_length=255)
+    parent_id: uuid.UUID | None = None
+    content_json: dict[str, Any] = Field(
+        default_factory=lambda: {"type": "doc", "content": []}
+    )
+    content_text: str = ""
+
+
+class PageUpdate(BaseModel):
+    """Update page title, parent, content, or archive state."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    parent_id: uuid.UUID | None = None
+    content_json: dict[str, Any] | None = None
+    content_text: str | None = None
+    is_archived: bool | None = None
+    expected_version: int | None = Field(default=None, ge=1)
+
+
+class PageResponse(BaseModel):
+    """Page document response including caller effective role and ACL tags."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    parent_id: uuid.UUID | None
+    title: str
+    content_json: dict[str, Any]
+    content_text: str
+    version: int
+    is_archived: bool
+    effective_role: WorkspaceRole | None = None
+    acl_tags: list[str] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class PageShareCreate(BaseModel):
+    """Grant explicit page-level access to a user."""
+
+    email: EmailAddress
+    role: ShareRole = ShareRole.VIEWER
+
+
+class PageShareResponse(BaseModel):
+    """Explicit page share grant."""
+
+    id: uuid.UUID
+    page_id: uuid.UUID
+    user_id: uuid.UUID
+    email: str
+    role: ShareRole
+    created_at: datetime
+

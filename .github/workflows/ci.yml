@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  core-api:
+    name: Core API (lint & test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/core-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+      - name: Lint with ruff
+        run: ruff check app tests migrations
+      - name: Run pytest
+        run: pytest
+
+  node-workspaces:
+    name: Gateway & Web (lint, build & test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm ci || npm install
+      - name: Lint workspaces
+        run: npm run lint
+      - name: Build workspaces
+        run: npm run build
+      - name: Test workspaces
+        run: npm run test
+

@@ -1,0 +1,35 @@
+issuer: http://localhost:5556/dex
+
+storage:
+  type: memory
+
+web:
+  http: 0.0.0.0:5556
+
+oauth2:
+  skipApprovalScreen: true
+
+staticClients:
+  - id: nexus-web
+    redirectURIs:
+      - http://localhost:3000/api/auth/callback
+    name: Nexus Web
+    secretEnv: DEX_CLIENT_SECRET
+
+enablePasswordDB: true
+
+# Local development test users only (password for all three: "nexus-dev-pass")
+staticPasswords:
+  - email: owner@nexus.local
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: owner
+    userID: "dex-user-owner"
+  - email: editor@nexus.local
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: editor
+    userID: "dex-user-editor"
+  - email: viewer@nexus.local
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: viewer
+    userID: "dex-user-viewer"
+
