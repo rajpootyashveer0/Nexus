@@ -68,6 +68,7 @@ services:
     environment:
       PORT: "8080"
       CORE_API_URL: http://core-api:8000
+      COLLAB_PUBLIC_WS_URL: ws://localhost:8081/ws
       REDIS_URL: redis://redis:6379/0
       OIDC_ISSUER_URL: http://localhost:5556/dex
       OIDC_JWKS_URL: http://dex:5556/dex/keys
@@ -81,6 +82,24 @@ services:
       redis:
         condition: service_healthy
       dex:
+        condition: service_healthy
+      core-api:
+        condition: service_started
+
+  collab:
+    build:
+      context: ../..
+      dockerfile: services/collab/Dockerfile
+    environment:
+      PORT: "8081"
+      CORE_API_URL: http://core-api:8000
+      REDIS_URL: redis://redis:6379/0
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-nexus_dev_internal_secret}
+      OTEL_ENABLED: "true"
+    ports:
+      - "8081:8081"
+    depends_on:
+      redis:
         condition: service_healthy
       core-api:
         condition: service_started

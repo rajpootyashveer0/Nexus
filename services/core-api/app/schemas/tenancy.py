@@ -158,9 +158,79 @@ class PageResponse(BaseModel):
     content_json: dict[str, Any]
     content_text: str
     version: int
+    doc_epoch: int = 1
+    yjs_state_b64: str | None = None
     is_archived: bool
     effective_role: WorkspaceRole | None = None
     acl_tags: list[str] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class PageSnapshotUpdate(BaseModel):
+    """Persist compacted Yjs binary state and derived content from collab service."""
+
+    yjs_state_b64: str = Field(min_length=1)
+    content_json: dict[str, Any] | None = None
+    content_text: str | None = None
+    create_version: bool = True
+    snapshot_reason: str = Field(default="compaction", min_length=1, max_length=50)
+    expected_doc_epoch: int | None = Field(default=None, ge=1)
+
+
+class PageVersionCreate(BaseModel):
+    """Create an explicit version checkpoint for a page."""
+
+    snapshot_reason: str = Field(default="manual", min_length=1, max_length=50)
+
+
+class PageVersionResponse(BaseModel):
+    """Immutable page version snapshot."""
+
+    id: uuid.UUID
+    page_id: uuid.UUID
+    version_number: int
+    title: str
+    content_json: dict[str, Any]
+    content_text: str
+    has_yjs_state: bool
+    snapshot_reason: str
+    created_by_id: uuid.UUID
+    created_by_email: str
+    created_at: datetime
+
+
+class PageCommentCreate(BaseModel):
+    """Create a comment or threaded reply on a page."""
+
+    body: str = Field(min_length=1, max_length=5000)
+    parent_comment_id: uuid.UUID | None = None
+    anchor_json: dict[str, Any] | None = None
+    mentions: list[str] = Field(default_factory=list)
+
+
+class PageCommentUpdate(BaseModel):
+    """Edit a comment body or resolve/reopen a comment thread."""
+
+    body: str | None = Field(default=None, min_length=1, max_length=5000)
+    is_resolved: bool | None = None
+
+
+class PageCommentResponse(BaseModel):
+    """Page comment with author details and resolution state."""
+
+    id: uuid.UUID
+    page_id: uuid.UUID
+    parent_comment_id: uuid.UUID | None
+    author_id: uuid.UUID
+    author_email: str
+    author_name: str
+    body: str
+    anchor_json: dict[str, Any] | None
+    mentions: list[str]
+    is_resolved: bool
+    resolved_by_id: uuid.UUID | None
+    resolved_at: datetime | None
     created_at: datetime
     updated_at: datetime
 

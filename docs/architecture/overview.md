@@ -11,12 +11,14 @@ flowchart TB
 
     Web -->|HTTPS / WSS| GW
 
-    GW --> Collab["Collab Service (Phase 2: WebSocket, Yjs, Redis pub/sub, S3)"]
+    GW --> Collab["Collab Service (WebSocket, Yjs, Redis pub/sub, Snapshots)"]
     GW --> Core["Core API (FastAPI, SQLAlchemy, Postgres, Redis)"]
     GW --> AI["AI Service (Phase 3+: Hybrid RAG, LLM Router, Agents)"]
 
+    Collab --> Redis[("Redis")]
+    Collab --> Core
     Core --> PG[("PostgreSQL")]
-    Core --> Redis[("Redis")]
+    Core --> Redis
 
     Core -.->|Phase 3+| Kafka["Kafka Event Bus"]
     Kafka -.-> Indexer["Indexer Workers"]
@@ -52,7 +54,25 @@ Phase 1 delivers the vertical slice required to satisfy:
 4. **Local OIDC Provider (Dev)**:
    - Lightweight OIDC server (`dex` or dev OIDC issuer in `infra/docker`) so local dev and integration tests exercise real OAuth2/OIDC + JWKS token validation without hard-coded bypass secrets.
 
-## 3. Design Invariants
+## 3. Phase 2 (Real-Time Collaboration) Scope
+
+Phase 2 satisfies:
+> **Done when:** many simultaneous editors stay consistent, and offline edits merge correctly.
+
+### Phase 2 Additions
+
+1. **Collab Service (`services/collab`)**:
+   - WebSocket Yjs sync (`y-protocols/sync` & `awareness`) with Redis pub/sub multi-instance fanout.
+   - Ticket/JWT authentication and live RBAC check against `core-api` (dropping Yjs updates from `viewer` sockets).
+   - Periodic and on-disconnect snapshot compaction (`Y.encodeStateAsUpdate`) persisted to `core-api`.
+2. **Core API Extensions (`services/core-api`)**:
+   - Binary `yjs_state` + `doc_epoch` on `pages` and immutable `page_versions` history with restore.
+   - Threaded `page_comments` with anchor metadata, `@mentions`, and resolve/reopen actions.
+3. **Web App (`apps/web`)**:
+   - TipTap `Collaboration` + `CollaborationCursor` bound to Yjs (`y-websocket` + `y-indexeddb` offline storage).
+   - Live presence avatars, connection/offline indicator, Comments panel, and Version History drawer with restore.
+
+## 4. Design Invariants
 
 - **CRDT-first collaboration**: Page content schema stores both rich-text JSON/Markdown representation (Phase 1) and reserves CRDT state columns for Yjs binary snapshots (Phase 2).
 - **ACL tags inside search**: Permissions are modeled explicitly on workspaces and pages from day one so Phase 3 indexers can attach ACL tags and filter inside search queries.

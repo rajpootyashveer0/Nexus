@@ -21,3 +21,12 @@ This document tracks security boundaries, assets, threats, and mitigations acros
 | Rate-limit / quota exhaustion | Flooding API or creating unbounded workspaces/pages | Redis sliding-window rate limiter in `gateway`; DB-enforced `tenant_quotas` in `core-api` | Rate-limit and quota-exceeded tests returning `429` / `403` |
 | Hard-coded secrets in repo | Committing `.env`, keys, or DB passwords | `.gitignore` blocks `.env*`; all config read from env vars; CI secret/lint checks | CI checks & `.env.example` templates only |
 
+## Phase 2 Threats & Mitigations
+
+| Threat | Vector | Mitigation | Verification |
+|---|---|---|---|
+| Unauthorized WebSocket room join | Connecting to `ws://collab/ws/{page_id}` without access to `page_id` | Short-lived HMAC-signed ticket bound to `page_id` + `core-api` live RBAC check before room join | Collab auth & permission-leak tests returning close code `4401`/`4403` |
+| `viewer` mutating CRDT via raw WS frame | Sending crafted Yjs `syncStep2` or `update` binary message over WebSocket | `services/collab` inspects caller role per socket and drops/rejects all Yjs document write frames for `viewer` | Unit & WebSocket integration test verifying `viewer` updates never mutate room `Y.Doc` |
+| Cross-tenant comment or version access | Querying `/pages/{id}/comments` or `/pages/{id}/versions` for another tenant's page | All comment and version endpoints enforce `require_page_role` in `core-api` | Permission-leak tests across Tenant A and Tenant B |
+| Replaying stolen collab ticket across pages | Using a ticket minted for Page A to join Page B | Ticket payload binds `page_id` + short `exp` (60s); `collab` verifies `ticket.pageId === requestedPageId` | Collab ticket mismatch and expiration tests |
+

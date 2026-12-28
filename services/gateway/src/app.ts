@@ -1,7 +1,12 @@
 import cors from "@fastify/cors";
 import { context, propagation, trace } from "@opentelemetry/api";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
-import { createOidcTokenVerifier, signIdentityHeaders, type TokenVerifier } from "./auth.js";
+import {
+  createOidcTokenVerifier,
+  signCollabTicket,
+  signIdentityHeaders,
+  type TokenVerifier,
+} from "./auth.js";
 import type { GatewayConfig } from "./config.js";
 import { InMemoryRateLimiter, type RateLimiter } from "./rateLimit.js";
 
@@ -46,6 +51,60 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     } catch {
       return reply.code(503).send({ status: "degraded", upstream: "core-api" });
     }
+  });
+
+  app.post("/api/v1/collab/tickets", async (request: FastifyRequest, reply: FastifyReply) => {
+    const authHeader = request.headers.authorization;
+    if (!authHeader || !authHeader.toLowerCase().startsWith("bearer ")) {
+      return reply.code(401).send({ detail: "Missing bearer token" });
+    }
+
+    let identity;
+    try {
+      identity = await verifyToken(authHeader.slice(7).trim());
+    } catch (err) {
+      request.log.warn({ err }, "JWT validation failed for collab ticket");
+      return reply.code(401).send({ detail: "Invalid or expired bearer token" });
+    }
+
+    const body = (request.body ?? {}) as { pageId?: unknown };
+    if (typeof body.pageId !== "string" || !body.pageId) {
+      return reply.code(400).send({ detail: "Missing pageId" });
+    }
+    if (!config.internalAuthSecret) {
+      return reply.code(503).send({ detail: "Collab signing secret not configured" });
+    }
+
+    const headers: Record<string, string> = {
+      authorization: authHeader,
+      ...signIdentityHeaders(config.internalAuthSecret, identity),
+    };
+    const pageRes = await fetchImpl(
+      `${config.coreApiUrl}/api/v1/pages/${encodeURIComponent(body.pageId)}`,
+      { method: "GET", headers },
+    );
+    if (!pageRes.ok) {
+      const errBody = await pageRes.text();
+      return reply
+        .code(pageRes.status)
+        .header("content-type", pageRes.headers.get("content-type") ?? "application/json")
+        .send(errBody);
+    }
+
+    const pageData = (await pageRes.json()) as {
+      effective_role: string | null;
+      doc_epoch?: number;
+    };
+    const ticket = signCollabTicket(config.internalAuthSecret, {
+      ...identity,
+      pageId: body.pageId,
+    });
+    return {
+      ticket,
+      wsUrl: config.collabPublicWsUrl,
+      role: pageData.effective_role,
+      docEpoch: pageData.doc_epoch ?? 1,
+    };
   });
 
   app.all("/api/v1/*", async (request: FastifyRequest, reply: FastifyReply) => {

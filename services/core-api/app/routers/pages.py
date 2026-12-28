@@ -4,12 +4,23 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.models.tenancy import User
-from app.schemas.tenancy import PageResponse, PageShareCreate, PageShareResponse, PageUpdate
+from app.schemas.tenancy import (
+    PageCommentCreate,
+    PageCommentResponse,
+    PageCommentUpdate,
+    PageResponse,
+    PageShareCreate,
+    PageShareResponse,
+    PageSnapshotUpdate,
+    PageUpdate,
+    PageVersionCreate,
+    PageVersionResponse,
+)
 from app.services import tenancy as svc
 from app.services.auth import get_current_user
 
@@ -59,4 +70,100 @@ async def share_page(
 ) -> PageShareResponse:
     """Share a page directly with another user in the same organization."""
     return await svc.share_page(db, page_id, current_user, payload)
+
+
+@router.put("/{page_id}/snapshot", response_model=PageResponse)
+async def save_snapshot(
+    page_id: uuid.UUID,
+    payload: PageSnapshotUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PageResponse:
+    """Persist compacted Yjs binary state for a page (editor or owner only)."""
+    return await svc.save_page_snapshot(db, page_id, current_user, payload)
+
+
+@router.get("/{page_id}/versions", response_model=list[PageVersionResponse])
+async def list_versions(
+    page_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[PageVersionResponse]:
+    """List version history snapshots for a page."""
+    return await svc.list_page_versions(db, page_id, current_user)
+
+
+@router.post(
+    "/{page_id}/versions",
+    response_model=PageVersionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_version(
+    page_id: uuid.UUID,
+    payload: PageVersionCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PageVersionResponse:
+    """Create a manual checkpoint version for a page."""
+    return await svc.create_page_version(db, page_id, current_user, payload)
+
+
+@router.post("/{page_id}/versions/{version_id}/restore", response_model=PageResponse)
+async def restore_version(
+    page_id: uuid.UUID,
+    version_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PageResponse:
+    """Restore a page to a historical snapshot version."""
+    return await svc.restore_page_version(db, page_id, version_id, current_user)
+
+
+@router.get("/{page_id}/comments", response_model=list[PageCommentResponse])
+async def list_comments(
+    page_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[PageCommentResponse]:
+    """List threaded comments on a page."""
+    return await svc.list_page_comments(db, page_id, current_user)
+
+
+@router.post(
+    "/{page_id}/comments",
+    response_model=PageCommentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_comment(
+    page_id: uuid.UUID,
+    payload: PageCommentCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PageCommentResponse:
+    """Create a comment or reply on a page (editor or owner only)."""
+    return await svc.create_page_comment(db, page_id, current_user, payload)
+
+
+@router.patch("/{page_id}/comments/{comment_id}", response_model=PageCommentResponse)
+async def update_comment(
+    page_id: uuid.UUID,
+    comment_id: uuid.UUID,
+    payload: PageCommentUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PageCommentResponse:
+    """Edit comment text or resolve/reopen a thread."""
+    return await svc.update_page_comment(db, page_id, comment_id, current_user, payload)
+
+
+@router.delete("/{page_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_comment(
+    page_id: uuid.UUID,
+    comment_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Delete a comment (author or workspace owner only)."""
+    await svc.delete_page_comment(db, page_id, comment_id, current_user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 

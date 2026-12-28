@@ -43,9 +43,49 @@ export interface PageDocument {
   content_json: Record<string, unknown>;
   content_text: string;
   version: number;
+  doc_epoch: number;
+  yjs_state_b64: string | null;
   is_archived: boolean;
   effective_role: WorkspaceRole | null;
   acl_tags: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CollabTicketResponse {
+  ticket: string;
+  wsUrl: string;
+  role: WorkspaceRole;
+  docEpoch: number;
+}
+
+export interface PageVersion {
+  id: string;
+  page_id: string;
+  version_number: number;
+  title: string;
+  content_json: Record<string, unknown>;
+  content_text: string;
+  has_yjs_state: boolean;
+  snapshot_reason: string;
+  created_by_id: string;
+  created_by_email: string;
+  created_at: string;
+}
+
+export interface PageComment {
+  id: string;
+  page_id: string;
+  parent_comment_id: string | null;
+  author_id: string;
+  author_email: string;
+  author_name: string;
+  body: string;
+  anchor_json: Record<string, unknown> | null;
+  mentions: string[];
+  is_resolved: boolean;
+  resolved_by_id: string | null;
+  resolved_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -125,5 +165,46 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  issueCollabTicket: (pageId: string) =>
+    apiFetch<CollabTicketResponse>("/collab/tickets", {
+      method: "POST",
+      body: JSON.stringify({ pageId }),
+    }),
+  listVersions: (pageId: string) => apiFetch<PageVersion[]>(`/pages/${pageId}/versions`),
+  createVersion: (pageId: string, snapshot_reason = "manual") =>
+    apiFetch<PageVersion>(`/pages/${pageId}/versions`, {
+      method: "POST",
+      body: JSON.stringify({ snapshot_reason }),
+    }),
+  restoreVersion: (pageId: string, versionId: string) =>
+    apiFetch<PageDocument>(`/pages/${pageId}/versions/${versionId}/restore`, {
+      method: "POST",
+    }),
+  listComments: (pageId: string) => apiFetch<PageComment[]>(`/pages/${pageId}/comments`),
+  createComment: (
+    pageId: string,
+    payload: { body: string; parent_comment_id?: string | null; mentions?: string[] },
+  ) =>
+    apiFetch<PageComment>(`/pages/${pageId}/comments`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateComment: (
+    pageId: string,
+    commentId: string,
+    payload: { body?: string; is_resolved?: boolean },
+  ) =>
+    apiFetch<PageComment>(`/pages/${pageId}/comments/${commentId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteComment: async (pageId: string, commentId: string) => {
+    const res = await fetch(`/api/proxy/pages/${pageId}/comments/${commentId}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      throw new ApiError(res.status, `Failed to delete comment (${res.status})`);
+    }
+  },
 };
 

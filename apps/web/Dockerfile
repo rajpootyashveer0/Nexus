@@ -5,6 +5,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 COPY package.json ./
 COPY services/gateway/package.json ./services/gateway/
+COPY services/collab/package.json ./services/collab/
 COPY packages/shared-config ./packages/shared-config
 COPY packages/api-types ./packages/api-types
 COPY apps/web ./apps/web

@@ -6,6 +6,7 @@
   "workspaces": [
     "apps/*",
     "services/gateway",
+    "services/collab",
     "packages/*"
   ],
   "scripts": {

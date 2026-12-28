@@ -6,6 +6,7 @@ COPY package.json package-lock.json ./
 COPY apps/web/package.json ./apps/web/
 COPY packages/api-types/package.json ./packages/api-types/
 COPY packages/shared-config ./packages/shared-config
+COPY services/collab/package.json ./services/collab/
 COPY services/gateway ./services/gateway
 
 RUN npm ci --workspace=services/gateway --include-workspace-root=false

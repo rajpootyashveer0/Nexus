@@ -7,8 +7,8 @@ Nexus is a multi-tenant collaborative knowledge workspace built phase by phase w
 ## Roadmap Status
 
 - [x] **Phase 1 — Foundations**: Monorepo, CI, Docker Compose, OIDC auth (Dex), multi-tenant RBAC, PostgreSQL schema + Alembic migrations, API gateway, and TipTap rich-text editor.
-- [ ] **Phase 2 — Real-Time Collaboration** *(Next)*: Yjs sync service, presence, comments, version history, offline sync, snapshot compaction.
-- [ ] **Phase 3 — Knowledge & AI**: Kafka event bus, schema registry, indexer, hybrid search with in-query ACL filtering, RAG chat with citations, CI eval gate.
+- [x] **Phase 2 — Real-Time Collaboration**: Yjs WebSocket sync service (`services/collab`) with Redis pub/sub, live presence & cursors, threaded comments & `@mentions`, version history with restore, offline IndexedDB persistence & reconnect merge, and snapshot compaction.
+- [ ] **Phase 3 — Knowledge & AI** *(Next)*: Kafka event bus, schema registry, indexer, hybrid search with in-query ACL filtering, RAG chat with citations, CI eval gate.
 - [ ] **Phase 4 — Agents & Cost Control**: Approval-gated edit agents, LLM router, semantic/response caching, per-tenant budgets.
 - [ ] **Phase 5 — Platform & Incidents**: Full OpenTelemetry telemetry pipeline, anomaly detection, runbook RAG incident engine, allowlisted remediator with audit log.
 - [ ] **Phase 6 — Deploy & Harden**: Kubernetes/Helm/Terraform/ArgoCD canary releases, load/chaos/security testing, published benchmarks.
@@ -27,8 +27,9 @@ nexus/
 ├── apps/
 │   └── web/                 # Next.js, TypeScript, TipTap, Yjs, TanStack Query, Tailwind
 ├── services/
-│   ├── gateway/             # API Gateway: JWT validation, rate limits, tenant quotas
-│   └── core-api/            # FastAPI: orgs, workspaces, pages, RBAC, Postgres + Redis
+│   ├── gateway/             # API Gateway: JWT validation, rate limits, collab tickets
+│   ├── collab/              # Real-time Yjs WebSocket server, Redis pub/sub, compaction
+│   └── core-api/            # FastAPI: orgs, workspaces, pages, versions, comments, RBAC
 ├── packages/
 │   ├── api-types/           # Generated TypeScript API types from OpenAPI
 │   └── shared-config/       # Shared lint/TS/config presets
@@ -48,6 +49,7 @@ docker-compose up --build
 
 - Web App: `http://localhost:3000` (OIDC sign-in via Dex; dev accounts documented in [infra/docker/README.md](infra/docker/README.md))
 - API Gateway: `http://localhost:8080/healthz`
+- Collab WebSocket: `ws://localhost:8081/ws/{page_id}` (`http://localhost:8081/healthz`)
 - Core API: `http://localhost:8000/docs`
 
 ## Running Checks Locally
@@ -68,5 +70,6 @@ npm run test
 - [System Architecture Overview](docs/architecture/overview.md)
 - [ADR 0001: Monorepo Layout and Phase 1 Stack](docs/adr/0001-monorepo-and-phase1-stack.md)
 - [ADR 0002: Multi-Tenancy, RBAC, and ACL Model](docs/adr/0002-tenancy-rbac-and-acl-model.md)
+- [ADR 0003: Real-Time Yjs Collaboration and Compaction](docs/adr/0003-realtime-yjs-collab-and-compaction.md)
 - [Threat Model](docs/threat-model.md)
 

@@ -13,6 +13,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -211,7 +212,9 @@ class Page(Base):
         JSON, nullable=False, default=lambda: {"type": "doc", "content": []}
     )
     content_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    yjs_state: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    doc_epoch: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_by_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
@@ -226,6 +229,12 @@ class Page(Base):
 
     workspace: Mapped[Workspace] = relationship(back_populates="pages")
     shares: Mapped[list[PageShare]] = relationship(
+        back_populates="page", cascade="all, delete-orphan"
+    )
+    versions: Mapped[list[PageVersion]] = relationship(
+        back_populates="page", cascade="all, delete-orphan"
+    )
+    comments: Mapped[list[PageComment]] = relationship(
         back_populates="page", cascade="all, delete-orphan"
     )
 
@@ -254,3 +263,60 @@ class PageShare(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     page: Mapped[Page] = relationship(back_populates="shares")
+
+
+class PageVersion(Base):
+    """Immutable snapshot of a page's content and compacted Yjs CRDT state."""
+
+    __tablename__ = "page_versions"
+    __table_args__ = (UniqueConstraint("page_id", "version_number", name="uq_page_version_num"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    page_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("pages.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    yjs_state: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    content_json: Mapped[dict[str, object]] = mapped_column(
+        JSON, nullable=False, default=lambda: {"type": "doc", "content": []}
+    )
+    content_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    snapshot_reason: Mapped[str] = mapped_column(String(50), nullable=False, default="manual")
+    created_by_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    page: Mapped[Page] = relationship(back_populates="versions")
+
+
+class PageComment(Base):
+    """Threaded comment and @mention record attached to a page."""
+
+    __tablename__ = "page_comments"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    page_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("pages.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_comment_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("page_comments.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    author_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    anchor_json: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
+    mentions: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    is_resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    resolved_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+
+    page: Mapped[Page] = relationship(back_populates="comments")

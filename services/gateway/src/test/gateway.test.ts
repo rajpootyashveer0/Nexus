@@ -78,3 +78,53 @@ test("gateway signs verified identity headers and enforces rate limits", async (
   await app.close();
 });
 
+test("gateway issues signed collab ticket after verifying Core API page access", async () => {
+  const secret = "test-gateway-secret";
+  const config = loadConfig({
+    CORE_API_URL: "http://core-api:8000",
+    COLLAB_PUBLIC_WS_URL: "ws://localhost:8081/ws",
+    INTERNAL_AUTH_SECRET: secret,
+    OTEL_ENABLED: "false",
+  });
+
+  const app = await buildApp({
+    config,
+    verifyToken: async () => ({ subject: "sub-1", email: "a@acme.test", displayName: "Alice" }),
+    fetchImpl: async (input) => {
+      const url = String(input);
+      if (url.endsWith("/pages/page-allowed")) {
+        return new Response(JSON.stringify({ effective_role: "editor", doc_epoch: 2 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ detail: "Access denied" }), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+
+  const okRes = await app.inject({
+    method: "POST",
+    url: "/api/v1/collab/tickets",
+    headers: { authorization: "Bearer valid", "content-type": "application/json" },
+    payload: { pageId: "page-allowed" },
+  });
+  assert.equal(okRes.statusCode, 200);
+  const okBody = okRes.json() as { ticket: string; wsUrl: string; role: string; docEpoch: number };
+  assert.equal(okBody.wsUrl, "ws://localhost:8081/ws");
+  assert.equal(okBody.role, "editor");
+  assert.equal(okBody.docEpoch, 2);
+  assert.ok(okBody.ticket.includes("."));
+
+  const deniedRes = await app.inject({
+    method: "POST",
+    url: "/api/v1/collab/tickets",
+    headers: { authorization: "Bearer valid", "content-type": "application/json" },
+    payload: { pageId: "page-denied" },
+  });
+  assert.equal(deniedRes.statusCode, 403);
+  await app.close();
+});
+

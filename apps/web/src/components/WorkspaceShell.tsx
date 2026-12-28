@@ -417,11 +417,17 @@ export function WorkspaceShell() {
           </div>
         )}
 
-        {activePageQuery.data ? (
+        {activePageQuery.data && meQuery.data ? (
           <PageEditor
+            key={`${activePageQuery.data.id}:${activePageQuery.data.doc_epoch}`}
             page={activePageQuery.data}
+            currentUser={meQuery.data}
             onSave={async (payload) => {
               await updatePageMutation.mutateAsync(payload);
+            }}
+            onVersionRestored={() => {
+              queryClient.invalidateQueries({ queryKey: ["page", selectedPageId] });
+              queryClient.invalidateQueries({ queryKey: ["pages", selectedWsId] });
             }}
             isSaving={updatePageMutation.isPending}
             saveError={saveError}

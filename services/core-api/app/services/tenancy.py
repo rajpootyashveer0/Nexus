@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import re
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +19,9 @@ from app.models.tenancy import (
     OrganizationMembership,
     OrgRole,
     Page,
+    PageComment,
     PageShare,
+    PageVersion,
     ShareRole,
     TenantQuota,
     User,
@@ -24,6 +30,7 @@ from app.models.tenancy import (
     WorkspaceRole,
 )
 from app.permissions.checker import (
+    ROLE_RANK,
     build_page_acl_tags,
     check_page_quota,
     check_workspace_quota,
@@ -37,17 +44,25 @@ from app.schemas.tenancy import (
     OrganizationMemberAdd,
     OrganizationMemberResponse,
     OrganizationResponse,
+    PageCommentCreate,
+    PageCommentResponse,
+    PageCommentUpdate,
     PageCreate,
     PageResponse,
     PageShareCreate,
     PageShareResponse,
+    PageSnapshotUpdate,
     PageUpdate,
+    PageVersionCreate,
+    PageVersionResponse,
     TenantQuotaUpdate,
     WorkspaceCreate,
     WorkspaceMemberAdd,
     WorkspaceMemberResponse,
     WorkspaceResponse,
 )
+
+MENTION_PATTERN = re.compile(r"@([A-Za-z0-9._%+-]+(?:@[A-Za-z0-9.-]+)?)")
 
 
 async def list_user_organizations(db: AsyncSession, user: User) -> list[OrganizationResponse]:
@@ -348,6 +363,11 @@ async def _to_page_response(
     share_user_ids = list(
         (await db.scalars(select(PageShare.user_id).where(PageShare.page_id == page.id))).all()
     )
+    yjs_b64 = (
+        base64.b64encode(page.yjs_state).decode("ascii")
+        if page.yjs_state is not None
+        else None
+    )
     return PageResponse(
         id=page.id,
         workspace_id=page.workspace_id,
@@ -356,12 +376,30 @@ async def _to_page_response(
         content_json=page.content_json,
         content_text=page.content_text,
         version=page.version,
+        doc_epoch=page.doc_epoch,
+        yjs_state_b64=yjs_b64,
         is_archived=page.is_archived,
         effective_role=effective_role,
         acl_tags=build_page_acl_tags(page.workspace_id, share_user_ids),
         created_at=page.created_at,
         updated_at=page.updated_at,
     )
+
+
+async def _next_version_number(db: AsyncSession, page_id: uuid.UUID) -> int:
+    current_max = await db.scalar(
+        select(func.max(PageVersion.version_number)).where(PageVersion.page_id == page_id)
+    )
+    return int(current_max or 0) + 1
+
+
+def _extract_mentions(body: str, explicit_mentions: list[str]) -> list[str]:
+    found = set(MENTION_PATTERN.findall(body))
+    for item in explicit_mentions:
+        cleaned = item.strip().lstrip("@")
+        if cleaned:
+            found.add(cleaned)
+    return sorted(found)
 
 
 async def list_workspace_pages(
@@ -406,6 +444,19 @@ async def create_page(
         updated_by_id=caller.id,
     )
     db.add(page)
+    await db.flush()
+    db.add(
+        PageVersion(
+            page_id=page.id,
+            version_number=1,
+            title=page.title,
+            yjs_state=None,
+            content_json=page.content_json,
+            content_text=page.content_text,
+            snapshot_reason="initial",
+            created_by_id=caller.id,
+        )
+    )
     await db.commit()
     await db.refresh(page)
     return await _to_page_response(db, page, role)
@@ -524,4 +575,321 @@ async def list_shared_pages_for_user(db: AsyncSession, caller: User) -> list[Pag
         assert role is not None
         results.append(await _to_page_response(db, page, role))
     return results
+
+
+async def save_page_snapshot(
+    db: AsyncSession, page_id: uuid.UUID, caller: User, payload: PageSnapshotUpdate
+) -> PageResponse:
+    """Persist compacted Yjs CRDT state and optionally record a page version."""
+    page, role = await require_page_role(db, page_id, caller.id, WorkspaceRole.EDITOR)
+
+    if payload.expected_doc_epoch is not None and page.doc_epoch != payload.expected_doc_epoch:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Document epoch mismatch: expected {payload.expected_doc_epoch}, "
+                f"got {page.doc_epoch}"
+            ),
+        )
+
+    try:
+        raw_state = base64.b64decode(payload.yjs_state_b64, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid base64 yjs_state_b64",
+        ) from exc
+
+    page.yjs_state = raw_state
+    if payload.content_json is not None:
+        page.content_json = payload.content_json
+    if payload.content_text is not None:
+        page.content_text = payload.content_text
+    page.version += 1
+    page.updated_by_id = caller.id
+
+    if payload.create_version:
+        next_num = await _next_version_number(db, page.id)
+        db.add(
+            PageVersion(
+                page_id=page.id,
+                version_number=next_num,
+                title=page.title,
+                yjs_state=raw_state,
+                content_json=page.content_json,
+                content_text=page.content_text,
+                snapshot_reason=payload.snapshot_reason,
+                created_by_id=caller.id,
+            )
+        )
+
+    await db.commit()
+    await db.refresh(page)
+    return await _to_page_response(db, page, role)
+
+
+async def list_page_versions(
+    db: AsyncSession, page_id: uuid.UUID, caller: User
+) -> list[PageVersionResponse]:
+    """List immutable version snapshots for a page (newest first)."""
+    await require_page_role(db, page_id, caller.id, WorkspaceRole.VIEWER)
+    stmt = (
+        select(PageVersion, User.email)
+        .join(User, User.id == PageVersion.created_by_id)
+        .where(PageVersion.page_id == page_id)
+        .order_by(PageVersion.version_number.desc())
+    )
+    rows = (await db.execute(stmt)).all()
+    return [
+        PageVersionResponse(
+            id=ver.id,
+            page_id=ver.page_id,
+            version_number=ver.version_number,
+            title=ver.title,
+            content_json=ver.content_json,
+            content_text=ver.content_text,
+            has_yjs_state=ver.yjs_state is not None,
+            snapshot_reason=ver.snapshot_reason,
+            created_by_id=ver.created_by_id,
+            created_by_email=email,
+            created_at=ver.created_at,
+        )
+        for ver, email in rows
+    ]
+
+
+async def create_page_version(
+    db: AsyncSession, page_id: uuid.UUID, caller: User, payload: PageVersionCreate
+) -> PageVersionResponse:
+    """Create a manual checkpoint version from the current page state."""
+    page, _ = await require_page_role(db, page_id, caller.id, WorkspaceRole.EDITOR)
+    next_num = await _next_version_number(db, page.id)
+    ver = PageVersion(
+        page_id=page.id,
+        version_number=next_num,
+        title=page.title,
+        yjs_state=page.yjs_state,
+        content_json=page.content_json,
+        content_text=page.content_text,
+        snapshot_reason=payload.snapshot_reason,
+        created_by_id=caller.id,
+    )
+    db.add(ver)
+    await db.commit()
+    await db.refresh(ver)
+    return PageVersionResponse(
+        id=ver.id,
+        page_id=ver.page_id,
+        version_number=ver.version_number,
+        title=ver.title,
+        content_json=ver.content_json,
+        content_text=ver.content_text,
+        has_yjs_state=ver.yjs_state is not None,
+        snapshot_reason=ver.snapshot_reason,
+        created_by_id=ver.created_by_id,
+        created_by_email=caller.email,
+        created_at=ver.created_at,
+    )
+
+
+async def restore_page_version(
+    db: AsyncSession, page_id: uuid.UUID, version_id: uuid.UUID, caller: User
+) -> PageResponse:
+    """Restore a historical page version, bumping version and doc_epoch."""
+    page, role = await require_page_role(db, page_id, caller.id, WorkspaceRole.EDITOR)
+    ver = await db.scalar(
+        select(PageVersion).where(
+            PageVersion.id == version_id, PageVersion.page_id == page_id
+        )
+    )
+    if ver is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Page version not found"
+        )
+
+    page.title = ver.title
+    page.content_json = ver.content_json
+    page.content_text = ver.content_text
+    page.yjs_state = ver.yjs_state
+    page.version += 1
+    page.doc_epoch += 1
+    page.updated_by_id = caller.id
+
+    next_num = await _next_version_number(db, page.id)
+    db.add(
+        PageVersion(
+            page_id=page.id,
+            version_number=next_num,
+            title=page.title,
+            yjs_state=page.yjs_state,
+            content_json=page.content_json,
+            content_text=page.content_text,
+            snapshot_reason=f"restore:v{ver.version_number}",
+            created_by_id=caller.id,
+        )
+    )
+    await db.commit()
+    await db.refresh(page)
+    return await _to_page_response(db, page, role)
+
+
+async def list_page_comments(
+    db: AsyncSession, page_id: uuid.UUID, caller: User
+) -> list[PageCommentResponse]:
+    """List comments and threads on a page (viewer+ access)."""
+    await require_page_role(db, page_id, caller.id, WorkspaceRole.VIEWER)
+    stmt = (
+        select(PageComment, User)
+        .join(User, User.id == PageComment.author_id)
+        .where(PageComment.page_id == page_id)
+        .order_by(PageComment.created_at.asc())
+    )
+    rows = (await db.execute(stmt)).all()
+    return [
+        PageCommentResponse(
+            id=comment.id,
+            page_id=comment.page_id,
+            parent_comment_id=comment.parent_comment_id,
+            author_id=comment.author_id,
+            author_email=author.email,
+            author_name=author.display_name,
+            body=comment.body,
+            anchor_json=comment.anchor_json,
+            mentions=comment.mentions,
+            is_resolved=comment.is_resolved,
+            resolved_by_id=comment.resolved_by_id,
+            resolved_at=comment.resolved_at,
+            created_at=comment.created_at,
+            updated_at=comment.updated_at,
+        )
+        for comment, author in rows
+    ]
+
+
+async def create_page_comment(
+    db: AsyncSession, page_id: uuid.UUID, caller: User, payload: PageCommentCreate
+) -> PageCommentResponse:
+    """Create a comment or reply on a page (editor+ access)."""
+    await require_page_role(db, page_id, caller.id, WorkspaceRole.EDITOR)
+
+    if payload.parent_comment_id is not None:
+        parent = await db.scalar(
+            select(PageComment).where(
+                PageComment.id == payload.parent_comment_id,
+                PageComment.page_id == page_id,
+            )
+        )
+        if parent is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Parent comment must belong to the same page",
+            )
+
+    mentions = _extract_mentions(payload.body, payload.mentions)
+    comment = PageComment(
+        page_id=page_id,
+        parent_comment_id=payload.parent_comment_id,
+        author_id=caller.id,
+        body=payload.body,
+        anchor_json=payload.anchor_json,
+        mentions=mentions,
+    )
+    db.add(comment)
+    await db.commit()
+    await db.refresh(comment)
+    return PageCommentResponse(
+        id=comment.id,
+        page_id=comment.page_id,
+        parent_comment_id=comment.parent_comment_id,
+        author_id=comment.author_id,
+        author_email=caller.email,
+        author_name=caller.display_name,
+        body=comment.body,
+        anchor_json=comment.anchor_json,
+        mentions=comment.mentions,
+        is_resolved=comment.is_resolved,
+        resolved_by_id=comment.resolved_by_id,
+        resolved_at=comment.resolved_at,
+        created_at=comment.created_at,
+        updated_at=comment.updated_at,
+    )
+
+
+async def update_page_comment(
+    db: AsyncSession,
+    page_id: uuid.UUID,
+    comment_id: uuid.UUID,
+    caller: User,
+    payload: PageCommentUpdate,
+) -> PageCommentResponse:
+    """Update comment body (author or owner) or resolve/reopen thread (editor+)."""
+    _, role = await require_page_role(db, page_id, caller.id, WorkspaceRole.EDITOR)
+    comment = await db.scalar(
+        select(PageComment).where(
+            PageComment.id == comment_id, PageComment.page_id == page_id
+        )
+    )
+    if comment is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
+
+    if payload.body is not None:
+        if comment.author_id != caller.id and ROLE_RANK[role] < ROLE_RANK[WorkspaceRole.OWNER]:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only comment author or workspace owner can edit comment text",
+            )
+        comment.body = payload.body
+        comment.mentions = _extract_mentions(payload.body, [])
+
+    if payload.is_resolved is not None:
+        comment.is_resolved = payload.is_resolved
+        if payload.is_resolved:
+            comment.resolved_by_id = caller.id
+            comment.resolved_at = datetime.now(UTC)
+        else:
+            comment.resolved_by_id = None
+            comment.resolved_at = None
+
+    await db.commit()
+    await db.refresh(comment)
+    author = await db.get(User, comment.author_id)
+    assert author is not None
+    return PageCommentResponse(
+        id=comment.id,
+        page_id=comment.page_id,
+        parent_comment_id=comment.parent_comment_id,
+        author_id=comment.author_id,
+        author_email=author.email,
+        author_name=author.display_name,
+        body=comment.body,
+        anchor_json=comment.anchor_json,
+        mentions=comment.mentions,
+        is_resolved=comment.is_resolved,
+        resolved_by_id=comment.resolved_by_id,
+        resolved_at=comment.resolved_at,
+        created_at=comment.created_at,
+        updated_at=comment.updated_at,
+    )
+
+
+async def delete_page_comment(
+    db: AsyncSession, page_id: uuid.UUID, comment_id: uuid.UUID, caller: User
+) -> None:
+    """Delete a comment (author or workspace owner only)."""
+    _, role = await require_page_role(db, page_id, caller.id, WorkspaceRole.EDITOR)
+    comment = await db.scalar(
+        select(PageComment).where(
+            PageComment.id == comment_id, PageComment.page_id == page_id
+        )
+    )
+    if comment is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found")
+
+    if comment.author_id != caller.id and ROLE_RANK[role] < ROLE_RANK[WorkspaceRole.OWNER]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only comment author or workspace owner can delete comment",
+        )
+    await db.delete(comment)
+    await db.commit()
 
