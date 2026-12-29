@@ -13,16 +13,19 @@ flowchart TB
 
     GW --> Collab["Collab Service (WebSocket, Yjs, Redis pub/sub, Snapshots)"]
     GW --> Core["Core API (FastAPI, SQLAlchemy, Postgres, Redis)"]
-    GW --> AI["AI Service (Phase 3+: Hybrid RAG, LLM Router, Agents)"]
+    GW --> AI["AI Service (Hybrid RAG, Reranker, Citations, Evals)"]
 
     Collab --> Redis[("Redis")]
     Collab --> Core
-    Core --> PG[("PostgreSQL")]
+    Core --> PG[("PostgreSQL + pgvector")]
     Core --> Redis
+    AI --> PG
+    AI -.->|Optional| OS[("OpenSearch")]
 
-    Core -.->|Phase 3+| Kafka["Kafka Event Bus"]
-    Kafka -.-> Indexer["Indexer Workers"]
-    Kafka -.-> Usage["Usage / Cost Aggregator"]
+    Core -->|page.updated / page.shared / index.requested| Kafka["Kafka Event Bus + Schema Registry"]
+    Kafka --> Indexer["Indexer Worker (Parse, Chunk, Embed, ACL Tags)"]
+    Indexer --> PG
+    Kafka -.->|Phase 4| Usage["Usage / Cost Aggregator"]
 
     GW -.->|OTel| OTel["OpenTelemetry Collector"]
     Core -.->|OTel| OTel
@@ -72,7 +75,23 @@ Phase 2 satisfies:
    - TipTap `Collaboration` + `CollaborationCursor` bound to Yjs (`y-websocket` + `y-indexeddb` offline storage).
    - Live presence avatars, connection/offline indicator, Comments panel, and Version History drawer with restore.
 
-## 4. Design Invariants
+## 4. Phase 3 (Knowledge and AI) Scope
+
+Phase 3 satisfies:
+> **Done when:** the adversarial permission-leak suite shows zero leaks and evals run on every pull request.
+
+### Phase 3 Additions
+
+1. **Event Bus & Schemas (`packages/schemas`, Redpanda Kafka + Schema Registry)**:
+   - Versioned event contracts (`page.updated.v1`, `page.shared.v1`, `index.requested.v1`, `usage.logged.v1`).
+2. **Indexer Worker (`services/indexer`)**:
+   - Consumes Kafka page events, chunks content with heading metadata, embeds chunks, attaches `acl_tags`, and upserts to `document_chunks` (`pgvector` + FTS).
+3. **AI Service (`services/ai`)**:
+   - Hybrid search (vector + keyword + RRF + reranker) with **in-query ACL filtering**, RAG chat with clickable citations, summarize/rewrite endpoints, and a golden-set CI evaluation harness (`recall@k`, citation precision, zero-leak checks).
+4. **Content & UI Enhancements (`services/core-api`, `apps/web`)**:
+   - Markdown import/export and in-app Search & AI Assistant panel.
+
+## 5. Design Invariants
 
 - **CRDT-first collaboration**: Page content schema stores both rich-text JSON/Markdown representation (Phase 1) and reserves CRDT state columns for Yjs binary snapshots (Phase 2).
 - **ACL tags inside search**: Permissions are modeled explicitly on workspaces and pages from day one so Phase 3 indexers can attach ACL tags and filter inside search queries.

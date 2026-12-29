@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexus.local/schemas/events/v1/index.requested.schema.json",
+  "title": "IndexRequestedV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "occurred_at",
+    "organization_id",
+    "workspace_id",
+    "page_id",
+    "reason",
+    "actor_id"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "const": "index.requested" },
+    "schema_version": { "const": "1.0" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "organization_id": { "type": "string", "format": "uuid" },
+    "workspace_id": { "type": "string", "format": "uuid" },
+    "page_id": { "type": "string", "format": "uuid" },
+    "reason": { "type": "string" },
+    "actor_id": { "type": "string", "format": "uuid" }
+  }
+}

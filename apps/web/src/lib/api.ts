@@ -90,6 +90,46 @@ export interface PageComment {
   updated_at: string;
 }
 
+export interface SearchHit {
+  chunk_id: string;
+  page_id: string;
+  workspace_id: string;
+  page_title: string;
+  heading: string;
+  chunk_index: number;
+  snippet: string;
+  score: number;
+  vector_score: number;
+  keyword_score: number;
+}
+
+export interface SearchResponse {
+  query: string;
+  results: SearchHit[];
+}
+
+export interface Citation {
+  index: number;
+  page_id: string;
+  page_title: string;
+  heading: string;
+  snippet: string;
+  score: number;
+}
+
+export interface ChatResponse {
+  answer: string;
+  citations: Citation[];
+  model: string;
+}
+
+export interface MarkdownExport {
+  page_id: string;
+  title: string;
+  markdown: string;
+  version: number;
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -206,5 +246,30 @@ export const api = {
       throw new ApiError(res.status, `Failed to delete comment (${res.status})`);
     }
   },
+  exportMarkdown: (pageId: string) => apiFetch<MarkdownExport>(`/pages/${pageId}/export`),
+  importMarkdown: (workspaceId: string, payload: { title?: string; markdown: string }) =>
+    apiFetch<PageDocument>(`/workspaces/${workspaceId}/pages/import`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  reindexPage: (pageId: string) =>
+    apiFetch<{ status: string; page_id: string }>(`/pages/${pageId}/reindex`, {
+      method: "POST",
+    }),
+  aiSearch: (payload: { query: string; top_k?: number; workspace_id?: string | null }) =>
+    apiFetch<SearchResponse>("/ai/search", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  aiChat: (payload: { question: string; top_k?: number; workspace_id?: string | null }) =>
+    apiFetch<ChatResponse>("/ai/chat", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  aiSummarize: (text: string) =>
+    apiFetch<{ result: string; model: string }>("/ai/summarize", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
 };
 

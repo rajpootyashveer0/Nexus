@@ -5,6 +5,7 @@ export interface GatewayConfig {
   environment: string;
   logLevel: string;
   coreApiUrl: string;
+  aiServiceUrl: string;
   collabPublicWsUrl: string;
   redisUrl: string;
   oidcIssuerUrl: string;
@@ -25,6 +26,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     environment: env.NODE_ENV ?? "development",
     logLevel: env.LOG_LEVEL ?? "info",
     coreApiUrl: (env.CORE_API_URL ?? "http://localhost:8000").replace(/\/+$/, ""),
+    aiServiceUrl: (env.AI_SERVICE_URL ?? "http://localhost:8001").replace(/\/+$/, ""),
     collabPublicWsUrl: (env.COLLAB_PUBLIC_WS_URL ?? "ws://localhost:8081/ws").replace(/\/+$/, ""),
     redisUrl: env.REDIS_URL ?? "redis://localhost:6379/0",
     oidcIssuerUrl: env.OIDC_ISSUER_URL ?? "http://localhost:5556/dex",

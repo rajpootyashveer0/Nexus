@@ -1,10 +1,22 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, FileText, FolderKanban, LogOut, Plus, Shield, Users } from "lucide-react";
+import {
+  Bot,
+  Building2,
+  Download,
+  FileText,
+  FolderKanban,
+  LogOut,
+  Plus,
+  Shield,
+  Upload,
+  Users,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { canEditPage, canManageWorkspace, type WorkspaceRole } from "@/lib/rbac";
+import { AiAssistantPanel } from "./AiAssistantPanel";
 import { PageEditor } from "./PageEditor";
 
 function slugify(value: string): string {
@@ -28,6 +40,7 @@ export function WorkspaceShell() {
   const [memberEmail, setMemberEmail] = useState("");
   const [memberRole, setMemberRole] = useState<WorkspaceRole>("editor");
   const [showMembers, setShowMembers] = useState(false);
+  const [showAiPanel, setShowAiPanel] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const meQuery = useQuery({ queryKey: ["me"], queryFn: api.me });
@@ -140,6 +153,14 @@ export function WorkspaceShell() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["members", selectedWsId] });
       setMemberEmail("");
+    },
+  });
+
+  const importMarkdownMutation = useMutation({
+    mutationFn: (markdown: string) => api.importMarkdown(selectedWsId!, { markdown }),
+    onSuccess: (page) => {
+      queryClient.invalidateQueries({ queryKey: ["pages", selectedWsId] });
+      setSelectedPageId(page.id);
     },
   });
 
@@ -326,36 +347,88 @@ export function WorkspaceShell() {
                 ))}
               </div>
               {canEditPage(activeWorkspace?.role) && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (newPageTitle.trim()) {
-                      createPageMutation.mutate(newPageTitle.trim());
-                    }
-                  }}
-                  className="mt-2 flex gap-1.5"
-                >
-                  <input
-                    type="text"
-                    value={newPageTitle}
-                    onChange={(e) => setNewPageTitle(e.target.value)}
-                    placeholder="New page title"
-                    className="flex-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-xs text-slate-200 placeholder-slate-600"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-indigo-600 px-2 py-1 text-xs text-white hover:bg-indigo-500"
+                <>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (newPageTitle.trim()) {
+                        createPageMutation.mutate(newPageTitle.trim());
+                      }
+                    }}
+                    className="mt-2 flex gap-1.5"
                   >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </form>
+                    <input
+                      type="text"
+                      value={newPageTitle}
+                      onChange={(e) => setNewPageTitle(e.target.value)}
+                      placeholder="New page title"
+                      className="flex-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-xs text-slate-200 placeholder-slate-600"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-indigo-600 px-2 py-1 text-xs text-white hover:bg-indigo-500"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+
+                  <label className="mt-2 flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800">
+                    <Upload className="h-3.5 w-3.5" /> Import Markdown
+                    <input
+                      type="file"
+                      accept=".md,.markdown,.txt"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const text = await file.text();
+                        importMarkdownMutation.mutate(text);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </>
               )}
             </div>
           )}
+
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => setShowAiPanel((v) => !v)}
+              className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                showAiPanel
+                  ? "border-indigo-500 bg-indigo-600/20 text-indigo-200"
+                  : "border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800"
+              }`}
+            >
+              <Bot className="h-4 w-4 text-indigo-400" /> Search & AI Assistant
+            </button>
+
+            {selectedPageId && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const exp = await api.exportMarkdown(selectedPageId);
+                  const blob = new Blob([exp.markdown], { type: "text/markdown" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `${slugify(exp.title) || "page"}.md`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" /> Export Markdown
+              </button>
+            )}
+          </div>
         </div>
       </aside>
 
-      <main className="flex flex-1 flex-col overflow-hidden">
+      <main className="flex flex-1 overflow-hidden">
+        <div className="flex flex-1 flex-col overflow-hidden">
         {showMembers && activeWorkspace && (
           <div className="border-b border-slate-800 bg-slate-900/60 px-6 py-4">
             <div className="flex items-center justify-between">
@@ -441,6 +514,16 @@ export function WorkspaceShell() {
                 : "Create an organization and workspace on the left to get started."}
             </p>
           </div>
+        )}
+        </div>
+
+        {showAiPanel && (
+          <AiAssistantPanel
+            workspaceId={selectedWsId}
+            activePageText={activePageQuery.data?.content_text ?? ""}
+            onSelectPage={(pid) => setSelectedPageId(pid)}
+            onClose={() => setShowAiPanel(false)}
+          />
         )}
       </main>
     </div>

@@ -40,6 +40,8 @@ from app.permissions.checker import (
     require_workspace_role,
 )
 from app.schemas.tenancy import (
+    MarkdownExportResponse,
+    MarkdownImportRequest,
     OrganizationCreate,
     OrganizationMemberAdd,
     OrganizationMemberResponse,
@@ -61,6 +63,7 @@ from app.schemas.tenancy import (
     WorkspaceMemberResponse,
     WorkspaceResponse,
 )
+from app.services.events import event_bus
 
 MENTION_PATTERN = re.compile(r"@([A-Za-z0-9._%+-]+(?:@[A-Za-z0-9.-]+)?)")
 
@@ -459,7 +462,19 @@ async def create_page(
     )
     await db.commit()
     await db.refresh(page)
-    return await _to_page_response(db, page, role)
+    resp = await _to_page_response(db, page, role)
+    await event_bus.emit_page_updated(
+        organization_id=workspace.organization_id,
+        workspace_id=page.workspace_id,
+        page_id=page.id,
+        title=page.title,
+        content_text=page.content_text,
+        version=page.version,
+        is_archived=page.is_archived,
+        acl_tags=resp.acl_tags,
+        actor_id=caller.id,
+    )
+    return resp
 
 
 async def get_page(db: AsyncSession, page_id: uuid.UUID, caller: User) -> PageResponse:
@@ -507,7 +522,21 @@ async def update_page(
     page.updated_by_id = caller.id
     await db.commit()
     await db.refresh(page)
-    return await _to_page_response(db, page, role)
+    resp = await _to_page_response(db, page, role)
+    workspace = await db.get(Workspace, page.workspace_id)
+    assert workspace is not None
+    await event_bus.emit_page_updated(
+        organization_id=workspace.organization_id,
+        workspace_id=page.workspace_id,
+        page_id=page.id,
+        title=page.title,
+        content_text=page.content_text,
+        version=page.version,
+        is_archived=page.is_archived,
+        acl_tags=resp.acl_tags,
+        actor_id=caller.id,
+    )
+    return resp
 
 
 async def share_page(
@@ -550,6 +579,18 @@ async def share_page(
 
     await db.commit()
     await db.refresh(share)
+    share_user_ids = list(
+        (await db.scalars(select(PageShare.user_id).where(PageShare.page_id == page.id))).all()
+    )
+    await event_bus.emit_page_shared(
+        organization_id=workspace.organization_id,
+        workspace_id=page.workspace_id,
+        page_id=page.id,
+        shared_with_user_id=target_user.id,
+        share_role=share.role.value,
+        acl_tags=build_page_acl_tags(page.workspace_id, share_user_ids),
+        actor_id=caller.id,
+    )
     return PageShareResponse(
         id=share.id,
         page_id=share.page_id,
@@ -625,7 +666,21 @@ async def save_page_snapshot(
 
     await db.commit()
     await db.refresh(page)
-    return await _to_page_response(db, page, role)
+    resp = await _to_page_response(db, page, role)
+    workspace = await db.get(Workspace, page.workspace_id)
+    assert workspace is not None
+    await event_bus.emit_page_updated(
+        organization_id=workspace.organization_id,
+        workspace_id=page.workspace_id,
+        page_id=page.id,
+        title=page.title,
+        content_text=page.content_text,
+        version=page.version,
+        is_archived=page.is_archived,
+        acl_tags=resp.acl_tags,
+        actor_id=caller.id,
+    )
+    return resp
 
 
 async def list_page_versions(
@@ -730,7 +785,21 @@ async def restore_page_version(
     )
     await db.commit()
     await db.refresh(page)
-    return await _to_page_response(db, page, role)
+    resp = await _to_page_response(db, page, role)
+    workspace = await db.get(Workspace, page.workspace_id)
+    assert workspace is not None
+    await event_bus.emit_page_updated(
+        organization_id=workspace.organization_id,
+        workspace_id=page.workspace_id,
+        page_id=page.id,
+        title=page.title,
+        content_text=page.content_text,
+        version=page.version,
+        is_archived=page.is_archived,
+        acl_tags=resp.acl_tags,
+        actor_id=caller.id,
+    )
+    return resp
 
 
 async def list_page_comments(
@@ -892,4 +961,70 @@ async def delete_page_comment(
         )
     await db.delete(comment)
     await db.commit()
+
+
+async def request_page_reindex(
+    db: AsyncSession, page_id: uuid.UUID, caller: User, reason: str = "manual"
+) -> dict[str, str]:
+    """Emit an index.requested event for a page (editor+ access)."""
+    page, _ = await require_page_role(db, page_id, caller.id, WorkspaceRole.EDITOR)
+    workspace = await db.get(Workspace, page.workspace_id)
+    assert workspace is not None
+    await event_bus.emit_index_requested(
+        organization_id=workspace.organization_id,
+        workspace_id=page.workspace_id,
+        page_id=page.id,
+        reason=reason,
+        actor_id=caller.id,
+    )
+    return {"status": "queued", "page_id": str(page.id)}
+
+
+async def export_page_markdown(
+    db: AsyncSession, page_id: uuid.UUID, caller: User
+) -> MarkdownExportResponse:
+    """Export a page as Markdown (viewer+ access)."""
+    page, _ = await require_page_role(db, page_id, caller.id, WorkspaceRole.VIEWER)
+    body = page.content_text.strip()
+    markdown = f"# {page.title}\n\n{body}\n" if body else f"# {page.title}\n"
+    return MarkdownExportResponse(
+        page_id=page.id,
+        title=page.title,
+        markdown=markdown,
+        version=page.version,
+    )
+
+
+async def import_page_markdown(
+    db: AsyncSession, workspace_id: uuid.UUID, caller: User, payload: MarkdownImportRequest
+) -> PageResponse:
+    """Import Markdown text into a workspace as a new page."""
+    lines = payload.markdown.strip().splitlines()
+    title = payload.title
+    body_lines = lines
+    if title is None:
+        if lines and lines[0].startswith("# "):
+            title = lines[0][2:].strip()[:255] or "Imported Page"
+            body_lines = lines[1:]
+        else:
+            title = "Imported Page"
+
+    content_text = "\n".join(body_lines).strip()
+    paragraphs = [
+        {"type": "paragraph", "content": [{"type": "text", "text": line}]}
+        for line in content_text.splitlines()
+        if line.strip()
+    ]
+    content_json = {"type": "doc", "content": paragraphs or [{"type": "paragraph"}]}
+    return await create_page(
+        db,
+        workspace_id,
+        caller,
+        PageCreate(
+            title=title,
+            parent_id=payload.parent_id,
+            content_json=content_json,
+            content_text=content_text,
+        ),
+    )
 

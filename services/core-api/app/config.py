@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     # Shared HMAC secret for gateway-asserted identity headers (optional in direct-JWT mode)
     internal_auth_secret: str | None = None
 
+    # Kafka event bus
+    kafka_bootstrap_servers: str = "localhost:19092"
+    kafka_enabled: bool = False
+
     # OpenTelemetry
     otel_exporter_otlp_endpoint: str | None = None
     otel_enabled: bool = True

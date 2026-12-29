@@ -143,7 +143,9 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
           request.log.warn({ err }, "Rate limiter unavailable; failing open");
         }
 
-        const targetUrl = `${config.coreApiUrl}${request.url}`;
+        const isAiRoute = request.url.startsWith("/api/v1/ai/") || request.url === "/api/v1/ai";
+        const upstreamBase = isAiRoute ? config.aiServiceUrl : config.coreApiUrl;
+        const targetUrl = `${upstreamBase}${request.url}`;
         const forwardHeaders: Record<string, string> = {
           authorization: authHeader,
         };

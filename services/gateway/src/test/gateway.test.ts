@@ -128,3 +128,36 @@ test("gateway issues signed collab ticket after verifying Core API page access",
   await app.close();
 });
 
+test("gateway routes /api/v1/ai/* traffic to AI service with signed identity", async () => {
+  const secret = "test-gateway-secret";
+  const config = loadConfig({
+    CORE_API_URL: "http://core-api:8000",
+    AI_SERVICE_URL: "http://ai:8001",
+    INTERNAL_AUTH_SECRET: secret,
+    OTEL_ENABLED: "false",
+  });
+
+  let capturedUrl = "";
+  const app = await buildApp({
+    config,
+    verifyToken: async () => ({ subject: "sub-1", email: "a@acme.test", displayName: "Alice" }),
+    fetchImpl: async (input) => {
+      capturedUrl = String(input);
+      return new Response(JSON.stringify({ query: "test", results: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/v1/ai/search",
+    headers: { authorization: "Bearer valid", "content-type": "application/json" },
+    payload: { query: "test" },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(capturedUrl, "http://ai:8001/api/v1/ai/search");
+  await app.close();
+});
+

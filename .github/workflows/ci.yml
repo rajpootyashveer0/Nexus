@@ -22,11 +22,49 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Lint with ruff
         run: ruff check app tests migrations
+      - name: Run pytest (including permission-leak suite)
+        run: pytest
+
+  indexer:
+    name: Indexer Worker (lint & test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/indexer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+      - name: Lint with ruff
+        run: ruff check app tests
       - name: Run pytest
         run: pytest
 
+  ai-and-evals:
+    name: AI Service & Golden Eval Gate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+      - name: Lint with ruff
+        run: ruff check app evals tests
+      - name: Run pytest (including adversarial permission-leak suite)
+        run: pytest
+      - name: Enforce AI Quality & Zero-Leak CI Gate
+        run: python -m evals.run_evals --min-recall 0.85 --min-grounding 0.85 --max-leaks 0
+
   node-workspaces:
-    name: Gateway & Web (lint, build & test)
+    name: Gateway, Collab & Web (lint, build & test)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,4 +80,3 @@ jobs:
         run: npm run build
       - name: Test workspaces
         run: npm run test
-

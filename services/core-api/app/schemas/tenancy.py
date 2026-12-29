@@ -252,3 +252,20 @@ class PageShareResponse(BaseModel):
     role: ShareRole
     created_at: datetime
 
+
+class MarkdownImportRequest(BaseModel):
+    """Import a Markdown document into a workspace as a new page."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    markdown: str = Field(min_length=1)
+    parent_id: uuid.UUID | None = None
+
+
+class MarkdownExportResponse(BaseModel):
+    """Markdown export representation of a page."""
+
+    page_id: uuid.UUID
+    title: str
+    markdown: str
+    version: int
+

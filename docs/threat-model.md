@@ -30,3 +30,12 @@ This document tracks security boundaries, assets, threats, and mitigations acros
 | Cross-tenant comment or version access | Querying `/pages/{id}/comments` or `/pages/{id}/versions` for another tenant's page | All comment and version endpoints enforce `require_page_role` in `core-api` | Permission-leak tests across Tenant A and Tenant B |
 | Replaying stolen collab ticket across pages | Using a ticket minted for Page A to join Page B | Ticket payload binds `page_id` + short `exp` (60s); `collab` verifies `ticket.pageId === requestedPageId` | Collab ticket mismatch and expiration tests |
 
+## Phase 3 Threats & Mitigations
+
+| Threat | Vector | Mitigation | Verification |
+|---|---|---|---|
+| RAG cross-tenant / unauthorized chunk leak | Asking AI chat or search about a private workspace or unshared page | `acl_tags` stored per chunk; ACL filter (`acl_tags && caller_tags`) runs **inside** SQL/OpenSearch query before scoring/reranking/LLM | Adversarial permission-leak suite in `services/ai/tests/test_permission_leaks.py` asserting zero leaks |
+| Stale ACLs after permission revocation or new share | Page share added/changed or workspace membership changed | `page.shared` / `index.requested` Kafka events update chunk `acl_tags`; `ai` resolves live caller tags from `core-api` per query | Integration tests verifying shared access & tenant isolation |
+| Prompt injection in indexed documents | Malicious instructions inside document chunks attempting to exfiltrate or override system rules | Grounded citation prompt scopes answers strictly to retrieved ACL-filtered chunks; never executes tools in Phase 3 | RAG prompt isolation & citation grounding eval tests |
+| AI quality regression on changes | Prompt or retrieval edits degrading `recall@k` or citations | Golden question set + automated CI eval gate blocking PR merge if `recall@k < threshold` or any leak occurs | CI job running `python -m evals.run_evals` on every PR |
+

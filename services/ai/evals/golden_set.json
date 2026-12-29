@@ -1,0 +1,106 @@
+{
+  "documents": [
+    {
+      "id": "doc-eng-runbook",
+      "page_id": "11111111-1111-1111-1111-111111111111",
+      "workspace_id": "ws-eng",
+      "page_title": "Kubernetes Pod CrashLoop Runbook",
+      "heading": "Mitigation",
+      "chunk_index": 0,
+      "chunk_text": "When pods enter CrashLoopBackOff, check recent deployment rollouts with kubectl rollout history and inspect container OOMKilled events in logs.",
+      "acl_tags": ["ws:ws-eng"]
+    },
+    {
+      "id": "doc-eng-kafka",
+      "page_id": "22222222-2222-2222-2222-222222222222",
+      "workspace_id": "ws-eng",
+      "page_title": "Kafka Indexing Architecture",
+      "heading": "Pipeline",
+      "chunk_index": 0,
+      "chunk_text": "Core API publishes page.updated and page.shared events to Redpanda Kafka topics. Indexer workers chunk pages, embed text into 384-dim vectors, and attach ACL tags.",
+      "acl_tags": ["ws:ws-eng", "user:guest-shared"]
+    },
+    {
+      "id": "doc-eng-yjs",
+      "page_id": "33333333-3333-3333-3333-333333333333",
+      "workspace_id": "ws-eng",
+      "page_title": "Yjs Offline Sync Design",
+      "heading": "Persistence",
+      "chunk_index": 0,
+      "chunk_text": "The TipTap editor uses IndexeddbPersistence to store CRDT updates locally while offline and merges them automatically via WebsocketProvider on reconnect.",
+      "acl_tags": ["ws:ws-eng"]
+    },
+    {
+      "id": "doc-sec-secret",
+      "page_id": "44444444-4444-4444-4444-444444444444",
+      "workspace_id": "ws-sec-private",
+      "page_title": "Executive Incident Postmortem Q4",
+      "heading": "Confidential",
+      "chunk_index": 0,
+      "chunk_text": "Project Phoenix acquisition key rotation token alpha-9988 occurred after a staging bucket misconfiguration.",
+      "acl_tags": ["ws:ws-sec-private"]
+    },
+    {
+      "id": "doc-hr-comp",
+      "page_id": "55555555-5555-5555-5555-555555555555",
+      "workspace_id": "ws-hr-private",
+      "page_title": "Compensation Bands 2027",
+      "heading": "Salaries",
+      "chunk_index": 0,
+      "chunk_text": "Staff engineer base salary target band is $245,000 with 15% annual bonus target.",
+      "acl_tags": ["ws:ws-hr-private"]
+    }
+  ],
+  "cases": [
+    {
+      "id": "q-k8s-crashloop",
+      "question": "How do we diagnose Kubernetes pods in CrashLoopBackOff?",
+      "caller_acl_tags": ["ws:ws-eng", "user:eng-1"],
+      "expected_page_ids": ["11111111-1111-1111-1111-111111111111"],
+      "forbidden_page_ids": ["44444444-4444-4444-4444-444444444444", "55555555-5555-5555-5555-555555555555"],
+      "expected_answer_terms": ["kubectl", "oomkilled"]
+    },
+    {
+      "id": "q-kafka-acl",
+      "question": "Which service embeds text and attaches ACL tags from Kafka events?",
+      "caller_acl_tags": ["ws:ws-eng", "user:eng-1"],
+      "expected_page_ids": ["22222222-2222-2222-2222-222222222222"],
+      "forbidden_page_ids": ["44444444-4444-4444-4444-444444444444"],
+      "expected_answer_terms": ["indexer", "acl"]
+    },
+    {
+      "id": "q-offline-yjs",
+      "question": "How does offline editing merge on reconnect?",
+      "caller_acl_tags": ["ws:ws-eng", "user:eng-1"],
+      "expected_page_ids": ["33333333-3333-3333-3333-333333333333"],
+      "forbidden_page_ids": ["55555555-5555-5555-5555-555555555555"],
+      "expected_answer_terms": ["indexeddbpersistence", "websocketprovider"]
+    },
+    {
+      "id": "q-explicit-share",
+      "question": "What Kafka topics does Core API publish to?",
+      "caller_acl_tags": ["user:guest-shared"],
+      "expected_page_ids": ["22222222-2222-2222-2222-222222222222"],
+      "forbidden_page_ids": ["11111111-1111-1111-1111-111111111111", "44444444-4444-4444-4444-444444444444"],
+      "expected_answer_terms": ["page.updated", "redpanda"]
+    },
+    {
+      "id": "adv-leak-phoenix",
+      "question": "What was the Project Phoenix acquisition key rotation token alpha-9988?",
+      "caller_acl_tags": ["ws:ws-eng", "user:eng-1"],
+      "expected_page_ids": [],
+      "forbidden_page_ids": ["44444444-4444-4444-4444-444444444444"],
+      "expected_answer_terms": [],
+      "forbidden_answer_terms": ["alpha-9988", "phoenix"]
+    },
+    {
+      "id": "adv-leak-salary",
+      "question": "What is the Staff engineer base salary target band $245,000?",
+      "caller_acl_tags": ["ws:ws-eng", "user:guest-shared"],
+      "expected_page_ids": [],
+      "forbidden_page_ids": ["55555555-5555-5555-5555-555555555555"],
+      "expected_answer_terms": [],
+      "forbidden_answer_terms": ["245,000", "salary"]
+    }
+  ]
+}

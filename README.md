@@ -8,8 +8,8 @@ Nexus is a multi-tenant collaborative knowledge workspace built phase by phase w
 
 - [x] **Phase 1 — Foundations**: Monorepo, CI, Docker Compose, OIDC auth (Dex), multi-tenant RBAC, PostgreSQL schema + Alembic migrations, API gateway, and TipTap rich-text editor.
 - [x] **Phase 2 — Real-Time Collaboration**: Yjs WebSocket sync service (`services/collab`) with Redis pub/sub, live presence & cursors, threaded comments & `@mentions`, version history with restore, offline IndexedDB persistence & reconnect merge, and snapshot compaction.
-- [ ] **Phase 3 — Knowledge & AI** *(Next)*: Kafka event bus, schema registry, indexer, hybrid search with in-query ACL filtering, RAG chat with citations, CI eval gate.
-- [ ] **Phase 4 — Agents & Cost Control**: Approval-gated edit agents, LLM router, semantic/response caching, per-tenant budgets.
+- [x] **Phase 3 — Knowledge & AI**: Kafka event bus & Schema Registry (`redpanda`), versioned event schemas (`packages/schemas`), `services/indexer` chunking/embedding/ACL worker, `services/ai` hybrid RAG (pgvector + FTS/OpenSearch + RRF + reranking) with **in-query ACL filtering**, clickable citations, Markdown import/export, adversarial zero-leak suite, and CI golden-set eval gate.
+- [ ] **Phase 4 — Agents & Cost Control** *(Next)*: Approval-gated edit agents, LLM router, semantic/response caching, per-tenant budgets.
 - [ ] **Phase 5 — Platform & Incidents**: Full OpenTelemetry telemetry pipeline, anomaly detection, runbook RAG incident engine, allowlisted remediator with audit log.
 - [ ] **Phase 6 — Deploy & Harden**: Kubernetes/Helm/Terraform/ArgoCD canary releases, load/chaos/security testing, published benchmarks.
 
@@ -27,11 +27,14 @@ nexus/
 ├── apps/
 │   └── web/                 # Next.js, TypeScript, TipTap, Yjs, TanStack Query, Tailwind
 ├── services/
-│   ├── gateway/             # API Gateway: JWT validation, rate limits, collab tickets
+│   ├── gateway/             # API Gateway: JWT validation, rate limits, collab tickets, AI routing
 │   ├── collab/              # Real-time Yjs WebSocket server, Redis pub/sub, compaction
-│   └── core-api/            # FastAPI: orgs, workspaces, pages, versions, comments, RBAC
+│   ├── core-api/            # FastAPI: orgs, workspaces, pages, versions, comments, RBAC, Kafka events
+│   ├── indexer/             # Kafka consumer: parse, chunk, embed, attach ACL tags -> pgvector
+│   └── ai/                  # Hybrid search (in-query ACLs), RAG citations, summarize, CI evals
 ├── packages/
 │   ├── api-types/           # Generated TypeScript API types from OpenAPI
+│   ├── schemas/             # Versioned Kafka event JSON Schemas & registry tool
 │   └── shared-config/       # Shared lint/TS/config presets
 ├── infra/
 │   └── docker/              # Local development Docker Compose and configs
@@ -51,6 +54,9 @@ docker-compose up --build
 - API Gateway: `http://localhost:8080/healthz`
 - Collab WebSocket: `ws://localhost:8081/ws/{page_id}` (`http://localhost:8081/healthz`)
 - Core API: `http://localhost:8000/docs`
+- AI Service: `http://localhost:8001/docs`
+- Indexer Health: `http://localhost:8002/healthz`
+- Redpanda Schema Registry: `http://localhost:18081/subjects`
 
 ## Running Checks Locally
 
@@ -71,5 +77,6 @@ npm run test
 - [ADR 0001: Monorepo Layout and Phase 1 Stack](docs/adr/0001-monorepo-and-phase1-stack.md)
 - [ADR 0002: Multi-Tenancy, RBAC, and ACL Model](docs/adr/0002-tenancy-rbac-and-acl-model.md)
 - [ADR 0003: Real-Time Yjs Collaboration and Compaction](docs/adr/0003-realtime-yjs-collab-and-compaction.md)
+- [ADR 0004: Kafka Event Bus, Hybrid RAG, and In-Query ACL Filtering](docs/adr/0004-kafka-hybrid-rag-and-in-query-acl.md)
 - [Threat Model](docs/threat-model.md)
 

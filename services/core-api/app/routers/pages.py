@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_db
 from app.models.tenancy import User
 from app.schemas.tenancy import (
+    MarkdownExportResponse,
     PageCommentCreate,
     PageCommentResponse,
     PageCommentUpdate,
@@ -166,4 +167,24 @@ async def delete_comment(
     """Delete a comment (author or workspace owner only)."""
     await svc.delete_page_comment(db, page_id, comment_id, current_user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{page_id}/reindex")
+async def reindex_page(
+    page_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    """Queue asynchronous re-indexing of a page via Kafka."""
+    return await svc.request_page_reindex(db, page_id, current_user)
+
+
+@router.get("/{page_id}/export", response_model=MarkdownExportResponse)
+async def export_page(
+    page_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> MarkdownExportResponse:
+    """Export a page as Markdown."""
+    return await svc.export_page_markdown(db, page_id, current_user)
 

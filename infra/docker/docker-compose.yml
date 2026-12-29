@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-nexus}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexus_dev_password}
@@ -40,12 +40,35 @@ services:
       timeout: 3s
       retries: 10
 
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.11
+    command:
+      - redpanda
+      - start
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+      - --schema-registry-addr internal://0.0.0.0:8081,external://0.0.0.0:18081
+      - --smp 1
+      - --memory 512M
+      - --overprovisioned
+      - --default-log-level=warn
+    ports:
+      - "19092:19092"
+      - "18081:18081"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
   core-api:
     build:
       context: ../../services/core-api
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:-nexus_dev_password}@postgres:5432/${POSTGRES_DB:-nexus}
       REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_ENABLED: "true"
       OIDC_ISSUER_URL: http://localhost:5556/dex
       OIDC_JWKS_URL: http://dex:5556/dex/keys
       OIDC_AUDIENCE: ${OIDC_CLIENT_ID:-nexus-web}
@@ -60,6 +83,8 @@ services:
         condition: service_healthy
       dex:
         condition: service_healthy
+      redpanda:
+        condition: service_healthy
 
   gateway:
     build:
@@ -68,6 +93,7 @@ services:
     environment:
       PORT: "8080"
       CORE_API_URL: http://core-api:8000
+      AI_SERVICE_URL: http://ai:8001
       COLLAB_PUBLIC_WS_URL: ws://localhost:8081/ws
       REDIS_URL: redis://redis:6379/0
       OIDC_ISSUER_URL: http://localhost:5556/dex
@@ -121,6 +147,46 @@ services:
     depends_on:
       - gateway
       - dex
+
+  indexer:
+    build:
+      context: ../../services/indexer
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:-nexus_dev_password}@postgres:5432/${POSTGRES_DB:-nexus}
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_ENABLED: "true"
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      OTEL_ENABLED: "true"
+    ports:
+      - "8002:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+      core-api:
+        condition: service_started
+
+  ai:
+    build:
+      context: ../../services/ai
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:-nexus_dev_password}@postgres:5432/${POSTGRES_DB:-nexus}
+      CORE_API_URL: http://core-api:8000
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-nexus_dev_internal_secret}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-local}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      OTEL_ENABLED: "true"
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      core-api:
+        condition: service_started
 
 volumes:
   nexus_pgdata:
