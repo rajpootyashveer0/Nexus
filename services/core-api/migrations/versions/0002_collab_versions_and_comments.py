@@ -1,6 +1,6 @@
 """Add Yjs CRDT state, page_versions, and page_comments for Phase 2 collaboration.
 
-Revision ID: 0002_collab_versions_and_comments
+Revision ID: 0002_collab_versions_comments
 Revises: 0001_initial_tenancy_schema
 Create Date: 2026-12-28
 """
@@ -12,7 +12,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0002_collab_versions_and_comments"
+revision: str = "0002_collab_versions_comments"
 down_revision: str | None = "0001_initial_tenancy_schema"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
