@@ -21,7 +21,50 @@ export interface TenantQuotaResponse {
   max_workspaces: number;
   max_pages: number;
   max_requests_per_minute: number;
+  monthly_ai_budget_usd: number;
   updated_at: string;
+}
+
+export interface AiUsageModelBreakdownResponse {
+  model: string;
+  request_count: number;
+  cache_hits: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_cost_usd: number;
+  avg_latency_ms: number;
+}
+
+export interface AiUsageSummaryResponse {
+  organization_id: string;
+  monthly_budget_usd: number;
+  current_month_spend_usd: number;
+  remaining_budget_usd: number;
+  total_requests: number;
+  cache_hits: number;
+  cache_hit_rate: number;
+  avg_latency_ms: number;
+  by_model: AiUsageModelBreakdownResponse[];
+}
+
+export interface AgentProposalResponse {
+  id: string;
+  page_id: string;
+  organization_id: string;
+  proposed_by_id: string;
+  proposed_by_email: string;
+  instruction: string;
+  base_version: number;
+  proposed_title: string;
+  proposed_content_text: string;
+  proposed_content_json: Record<string, unknown>;
+  rationale: string;
+  prompt_version: string;
+  model: string;
+  status: string;
+  reviewed_by_id: string | null;
+  reviewed_at: string | null;
+  created_at: string;
 }
 
 export interface OrganizationResponse {

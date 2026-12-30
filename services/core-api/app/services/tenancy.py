@@ -6,7 +6,7 @@ import base64
 import binascii
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.models.tenancy import (
+    AgentEditProposal,
+    AiUsageDaily,
     Organization,
     OrganizationMembership,
     OrgRole,
@@ -40,6 +42,11 @@ from app.permissions.checker import (
     require_workspace_role,
 )
 from app.schemas.tenancy import (
+    AgentProposalCreate,
+    AgentProposalResponse,
+    AiUsageModelBreakdown,
+    AiUsageRecordCreate,
+    AiUsageSummaryResponse,
     MarkdownExportResponse,
     MarkdownImportRequest,
     OrganizationCreate,
@@ -112,6 +119,7 @@ async def create_organization(
         max_workspaces=settings.default_max_workspaces,
         max_pages=settings.default_max_pages,
         max_requests_per_minute=settings.default_max_requests_per_minute,
+        monthly_ai_budget_usd=settings.default_monthly_ai_budget_usd,
     )
     db.add_all([membership, quota])
     await db.commit()
@@ -199,6 +207,8 @@ async def update_organization_quota(
         quota.max_pages = payload.max_pages
     if payload.max_requests_per_minute is not None:
         quota.max_requests_per_minute = payload.max_requests_per_minute
+    if payload.monthly_ai_budget_usd is not None:
+        quota.monthly_ai_budget_usd = payload.monthly_ai_budget_usd
 
     await db.commit()
     await db.refresh(quota)
@@ -1027,4 +1037,288 @@ async def import_page_markdown(
             content_text=content_text,
         ),
     )
+
+
+async def get_ai_usage_summary(
+    db: AsyncSession, organization_id: uuid.UUID, caller: User
+) -> AiUsageSummaryResponse:
+    """Return monthly AI budget, spend, cache hit rate, and latency breakdown."""
+    await require_org_role(db, organization_id, caller.id, OrgRole.MEMBER)
+    quota = await db.scalar(
+        select(TenantQuota).where(TenantQuota.organization_id == organization_id)
+    )
+    budget = quota.monthly_ai_budget_usd if quota is not None else 25.0
+
+    today = datetime.now(UTC).date()
+    month_start = date(today.year, today.month, 1)
+    rows = (
+        await db.scalars(
+            select(AiUsageDaily).where(
+                AiUsageDaily.organization_id == organization_id,
+                AiUsageDaily.usage_date >= month_start,
+            )
+        )
+    ).all()
+
+    by_model_map: dict[str, dict[str, float | int]] = {}
+    total_spend = 0.0
+    total_reqs = 0
+    total_cache_hits = 0
+    total_latency_ms = 0.0
+
+    for r in rows:
+        total_spend += r.total_cost_usd
+        total_reqs += r.request_count
+        total_cache_hits += r.cache_hits
+        total_latency_ms += r.total_latency_ms
+        bucket = by_model_map.setdefault(
+            r.model,
+            {
+                "request_count": 0,
+                "cache_hits": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "total_cost_usd": 0.0,
+                "total_latency_ms": 0.0,
+            },
+        )
+        bucket["request_count"] = int(bucket["request_count"]) + r.request_count
+        bucket["cache_hits"] = int(bucket["cache_hits"]) + r.cache_hits
+        bucket["prompt_tokens"] = int(bucket["prompt_tokens"]) + r.prompt_tokens
+        bucket["completion_tokens"] = int(bucket["completion_tokens"]) + r.completion_tokens
+        bucket["total_cost_usd"] = float(bucket["total_cost_usd"]) + r.total_cost_usd
+        bucket["total_latency_ms"] = float(bucket["total_latency_ms"]) + r.total_latency_ms
+
+    breakdown = [
+        AiUsageModelBreakdown(
+            model=model_name,
+            request_count=int(stats["request_count"]),
+            cache_hits=int(stats["cache_hits"]),
+            prompt_tokens=int(stats["prompt_tokens"]),
+            completion_tokens=int(stats["completion_tokens"]),
+            total_cost_usd=round(float(stats["total_cost_usd"]), 6),
+            avg_latency_ms=round(
+                float(stats["total_latency_ms"]) / max(1, int(stats["request_count"])), 2
+            ),
+        )
+        for model_name, stats in sorted(by_model_map.items())
+    ]
+
+    return AiUsageSummaryResponse(
+        organization_id=organization_id,
+        monthly_budget_usd=round(budget, 4),
+        current_month_spend_usd=round(total_spend, 6),
+        remaining_budget_usd=round(max(0.0, budget - total_spend), 6),
+        total_requests=total_reqs,
+        cache_hits=total_cache_hits,
+        cache_hit_rate=round(total_cache_hits / max(1, total_reqs), 4),
+        avg_latency_ms=round(total_latency_ms / max(1, total_reqs), 2),
+        by_model=breakdown,
+    )
+
+
+async def record_ai_usage(
+    db: AsyncSession,
+    organization_id: uuid.UUID,
+    caller: User,
+    payload: AiUsageRecordCreate,
+) -> AiUsageSummaryResponse:
+    """Record a single AI usage event into daily aggregates."""
+    await require_org_role(db, organization_id, caller.id, OrgRole.MEMBER)
+    today = datetime.now(UTC).date()
+    row = await db.scalar(
+        select(AiUsageDaily).where(
+            AiUsageDaily.organization_id == organization_id,
+            AiUsageDaily.usage_date == today,
+            AiUsageDaily.model == payload.model,
+        )
+    )
+    if row is None:
+        row = AiUsageDaily(
+            organization_id=organization_id,
+            usage_date=today,
+            model=payload.model,
+            request_count=1,
+            cache_hits=1 if payload.cached else 0,
+            prompt_tokens=payload.prompt_tokens,
+            completion_tokens=payload.completion_tokens,
+            total_cost_usd=payload.cost_usd,
+            total_latency_ms=payload.latency_ms,
+        )
+        db.add(row)
+    else:
+        row.request_count += 1
+        if payload.cached:
+            row.cache_hits += 1
+        row.prompt_tokens += payload.prompt_tokens
+        row.completion_tokens += payload.completion_tokens
+        row.total_cost_usd += payload.cost_usd
+        row.total_latency_ms += payload.latency_ms
+
+    await db.commit()
+    return await get_ai_usage_summary(db, organization_id, caller)
+
+
+def _to_proposal_response(
+    prop: AgentEditProposal, proposer_email: str
+) -> AgentProposalResponse:
+    return AgentProposalResponse(
+        id=prop.id,
+        page_id=prop.page_id,
+        organization_id=prop.organization_id,
+        proposed_by_id=prop.proposed_by_id,
+        proposed_by_email=proposer_email,
+        instruction=prop.instruction,
+        base_version=prop.base_version,
+        proposed_title=prop.proposed_title,
+        proposed_content_text=prop.proposed_content_text,
+        proposed_content_json=prop.proposed_content_json,
+        rationale=prop.rationale,
+        prompt_version=prop.prompt_version,
+        model=prop.model,
+        status=prop.status,
+        reviewed_by_id=prop.reviewed_by_id,
+        reviewed_at=prop.reviewed_at,
+        created_at=prop.created_at,
+    )
+
+
+async def list_page_proposals(
+    db: AsyncSession, page_id: uuid.UUID, caller: User
+) -> list[AgentProposalResponse]:
+    """List agent edit proposals for a page (viewer+ access)."""
+    await require_page_role(db, page_id, caller.id, WorkspaceRole.VIEWER)
+    stmt = (
+        select(AgentEditProposal, User.email)
+        .join(User, User.id == AgentEditProposal.proposed_by_id)
+        .where(AgentEditProposal.page_id == page_id)
+        .order_by(AgentEditProposal.created_at.desc())
+    )
+    rows = (await db.execute(stmt)).all()
+    return [_to_proposal_response(prop, email) for prop, email in rows]
+
+
+async def create_page_proposal(
+    db: AsyncSession, page_id: uuid.UUID, caller: User, payload: AgentProposalCreate
+) -> AgentProposalResponse:
+    """Create a pending AI agent edit proposal (never modifies Page until approved)."""
+    page, _ = await require_page_role(db, page_id, caller.id, WorkspaceRole.EDITOR)
+    workspace = await db.get(Workspace, page.workspace_id)
+    assert workspace is not None
+
+    prop = AgentEditProposal(
+        page_id=page.id,
+        organization_id=workspace.organization_id,
+        proposed_by_id=caller.id,
+        instruction=payload.instruction,
+        base_version=page.version,
+        proposed_title=payload.proposed_title,
+        proposed_content_text=payload.proposed_content_text,
+        proposed_content_json=payload.proposed_content_json,
+        rationale=payload.rationale,
+        prompt_version=payload.prompt_version,
+        model=payload.model,
+        status="pending",
+    )
+    db.add(prop)
+    await db.commit()
+    await db.refresh(prop)
+    return _to_proposal_response(prop, caller.email)
+
+
+async def approve_page_proposal(
+    db: AsyncSession, page_id: uuid.UUID, proposal_id: uuid.UUID, caller: User
+) -> AgentProposalResponse:
+    """Approve a pending proposal, applying its edits to the page and emitting page.updated."""
+    page, role = await require_page_role(db, page_id, caller.id, WorkspaceRole.EDITOR)
+    prop = await db.scalar(
+        select(AgentEditProposal).where(
+            AgentEditProposal.id == proposal_id,
+            AgentEditProposal.page_id == page_id,
+        )
+    )
+    if prop is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+    if prop.status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Proposal already {prop.status}",
+        )
+
+    page.title = prop.proposed_title
+    page.content_text = prop.proposed_content_text
+    page.content_json = prop.proposed_content_json
+    page.version += 1
+    page.updated_by_id = caller.id
+
+    next_num = await _next_version_number(db, page.id)
+    db.add(
+        PageVersion(
+            page_id=page.id,
+            version_number=next_num,
+            title=page.title,
+            yjs_state=page.yjs_state,
+            content_json=page.content_json,
+            content_text=page.content_text,
+            snapshot_reason="agent_approved",
+            created_by_id=caller.id,
+        )
+    )
+
+    prop.status = "applied"
+    prop.reviewed_by_id = caller.id
+    prop.reviewed_at = datetime.now(UTC)
+
+    await db.commit()
+    await db.refresh(prop)
+    await db.refresh(page)
+
+    resp = await _to_page_response(db, page, role)
+    workspace = await db.get(Workspace, page.workspace_id)
+    assert workspace is not None
+    await event_bus.emit_page_updated(
+        organization_id=workspace.organization_id,
+        workspace_id=page.workspace_id,
+        page_id=page.id,
+        title=page.title,
+        content_text=page.content_text,
+        version=page.version,
+        is_archived=page.is_archived,
+        acl_tags=resp.acl_tags,
+        actor_id=caller.id,
+    )
+
+    proposer = await db.get(User, prop.proposed_by_id)
+    assert proposer is not None
+    return _to_proposal_response(prop, proposer.email)
+
+
+async def reject_page_proposal(
+    db: AsyncSession, page_id: uuid.UUID, proposal_id: uuid.UUID, caller: User
+) -> AgentProposalResponse:
+    """Reject a pending agent proposal without modifying the page."""
+    await require_page_role(db, page_id, caller.id, WorkspaceRole.EDITOR)
+    prop = await db.scalar(
+        select(AgentEditProposal).where(
+            AgentEditProposal.id == proposal_id,
+            AgentEditProposal.page_id == page_id,
+        )
+    )
+    if prop is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found")
+    if prop.status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Proposal already {prop.status}",
+        )
+
+    prop.status = "rejected"
+    prop.reviewed_by_id = caller.id
+    prop.reviewed_at = datetime.now(UTC)
+    await db.commit()
+    await db.refresh(prop)
+
+    proposer = await db.get(User, prop.proposed_by_id)
+    assert proposer is not None
+    return _to_proposal_response(prop, proposer.email)
 

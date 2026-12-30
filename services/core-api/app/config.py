@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     default_max_workspaces: int = 10
     default_max_pages: int = 500
     default_max_requests_per_minute: int = 300
+    default_monthly_ai_budget_usd: float = 25.0
 
 
 @lru_cache

@@ -39,3 +39,12 @@ This document tracks security boundaries, assets, threats, and mitigations acros
 | Prompt injection in indexed documents | Malicious instructions inside document chunks attempting to exfiltrate or override system rules | Grounded citation prompt scopes answers strictly to retrieved ACL-filtered chunks; never executes tools in Phase 3 | RAG prompt isolation & citation grounding eval tests |
 | AI quality regression on changes | Prompt or retrieval edits degrading `recall@k` or citations | Golden question set + automated CI eval gate blocking PR merge if `recall@k < threshold` or any leak occurs | CI job running `python -m evals.run_evals` on every PR |
 
+## Phase 4 Threats & Mitigations
+
+| Threat | Vector | Mitigation | Verification |
+|---|---|---|---|
+| Unapproved AI agent page modification | Agent service directly calling `PATCH /pages/{id}` or mutating DB without user review | Agent only creates `pending` rows in `agent_edit_proposals`; `pages` updates exclusively via `POST .../proposals/{id}/approve` | Integration test verifying `pages` unchanged until explicit `approve` call |
+| `viewer` approving or proposing agent edits | Viewer calling proposal creation or approval endpoints | Both `create_proposal` and `approve/reject_proposal` enforce `WorkspaceRole.EDITOR` via `require_page_role` | RBAC tests asserting `403 Forbidden` for `viewer` and cross-tenant callers |
+| Tenant AI budget exhaustion / cost DoS | Flooding `/ai/chat` or `/ai/agent/propose` beyond monthly org limit | `LLMRouter` checks org monthly spend vs `monthly_ai_budget_usd` prior to uncached LLM execution (`402`) | Budget enforcement tests verifying overspend blocked before LLM call |
+| Cross-tenant cache poisoning | User in Tenant B receiving cached answer generated from Tenant A private docs | Cache keys include `caller_acl_tags` hash (or scope to retrieved authorized chunk IDs + org) | Cache isolation checks across tenants |
+

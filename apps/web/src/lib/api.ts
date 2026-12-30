@@ -130,6 +130,63 @@ export interface MarkdownExport {
   version: number;
 }
 
+export interface AgentProposal {
+  id: string;
+  page_id: string;
+  organization_id: string;
+  proposed_by_id: string;
+  proposed_by_email: string;
+  instruction: string;
+  base_version: number;
+  proposed_title: string;
+  proposed_content_text: string;
+  proposed_content_json: Record<string, unknown>;
+  rationale: string;
+  prompt_version: string;
+  model: string;
+  status: string;
+  reviewed_by_id: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface AgentProposeResponse {
+  proposal: AgentProposal;
+  cached: boolean;
+  estimated_cost_usd: number;
+}
+
+export interface AiUsageModelBreakdown {
+  model: string;
+  request_count: number;
+  cache_hits: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_cost_usd: number;
+  avg_latency_ms: number;
+}
+
+export interface AiUsageSummary {
+  organization_id: string;
+  monthly_budget_usd: number;
+  current_month_spend_usd: number;
+  remaining_budget_usd: number;
+  total_requests: number;
+  cache_hits: number;
+  cache_hit_rate: number;
+  avg_latency_ms: number;
+  by_model: AiUsageModelBreakdown[];
+}
+
+export interface TenantQuota {
+  organization_id: string;
+  max_workspaces: number;
+  max_pages: number;
+  max_requests_per_minute: number;
+  monthly_ai_budget_usd: number;
+  updated_at: string;
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -270,6 +327,26 @@ export const api = {
     apiFetch<{ result: string; model: string }>("/ai/summarize", {
       method: "POST",
       body: JSON.stringify({ text }),
+    }),
+  agentPropose: (payload: { page_id: string; instruction: string; organization_id?: string | null }) =>
+    apiFetch<AgentProposeResponse>("/ai/agent/propose", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listProposals: (pageId: string) => apiFetch<AgentProposal[]>(`/pages/${pageId}/proposals`),
+  approveProposal: (pageId: string, proposalId: string) =>
+    apiFetch<AgentProposal>(`/pages/${pageId}/proposals/${proposalId}/approve`, {
+      method: "POST",
+    }),
+  rejectProposal: (pageId: string, proposalId: string) =>
+    apiFetch<AgentProposal>(`/pages/${pageId}/proposals/${proposalId}/reject`, {
+      method: "POST",
+    }),
+  getAiUsage: (orgId: string) => apiFetch<AiUsageSummary>(`/orgs/${orgId}/ai-usage`),
+  updateOrgBudget: (orgId: string, monthlyAiBudgetUsd: number) =>
+    apiFetch<TenantQuota>(`/orgs/${orgId}/quota`, {
+      method: "PATCH",
+      body: JSON.stringify({ monthly_ai_budget_usd: monthlyAiBudgetUsd }),
     }),
 };
 

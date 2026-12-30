@@ -11,6 +11,8 @@ from app.config import Settings, get_settings
 from app.db import get_db
 from app.models.tenancy import TenantQuota, User
 from app.schemas.tenancy import (
+    AiUsageRecordCreate,
+    AiUsageSummaryResponse,
     OrganizationCreate,
     OrganizationMemberAdd,
     OrganizationMemberResponse,
@@ -80,6 +82,27 @@ async def update_org_quota(
 ) -> TenantQuota:
     """Update tenant quotas (organization owner only)."""
     return await svc.update_organization_quota(db, org_id, current_user, payload)
+
+
+@router.get("/{org_id}/ai-usage", response_model=AiUsageSummaryResponse)
+async def get_org_ai_usage(
+    org_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> AiUsageSummaryResponse:
+    """Get monthly AI spend, budget remaining, cache hit rate, and latency breakdown."""
+    return await svc.get_ai_usage_summary(db, org_id, current_user)
+
+
+@router.post("/{org_id}/ai-usage", response_model=AiUsageSummaryResponse)
+async def record_org_ai_usage(
+    org_id: uuid.UUID,
+    payload: AiUsageRecordCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> AiUsageSummaryResponse:
+    """Record an AI usage metric entry for the organization."""
+    return await svc.record_ai_usage(db, org_id, current_user, payload)
 
 
 @router.get("/{org_id}/workspaces", response_model=list[WorkspaceResponse])

@@ -9,8 +9,8 @@ Nexus is a multi-tenant collaborative knowledge workspace built phase by phase w
 - [x] **Phase 1 — Foundations**: Monorepo, CI, Docker Compose, OIDC auth (Dex), multi-tenant RBAC, PostgreSQL schema + Alembic migrations, API gateway, and TipTap rich-text editor.
 - [x] **Phase 2 — Real-Time Collaboration**: Yjs WebSocket sync service (`services/collab`) with Redis pub/sub, live presence & cursors, threaded comments & `@mentions`, version history with restore, offline IndexedDB persistence & reconnect merge, and snapshot compaction.
 - [x] **Phase 3 — Knowledge & AI**: Kafka event bus & Schema Registry (`redpanda`), versioned event schemas (`packages/schemas`), `services/indexer` chunking/embedding/ACL worker, `services/ai` hybrid RAG (pgvector + FTS/OpenSearch + RRF + reranking) with **in-query ACL filtering**, clickable citations, Markdown import/export, adversarial zero-leak suite, and CI golden-set eval gate.
-- [ ] **Phase 4 — Agents & Cost Control** *(Next)*: Approval-gated edit agents, LLM router, semantic/response caching, per-tenant budgets.
-- [ ] **Phase 5 — Platform & Incidents**: Full OpenTelemetry telemetry pipeline, anomaly detection, runbook RAG incident engine, allowlisted remediator with audit log.
+- [x] **Phase 4 — Agents & Cost Control**: Approval-gated edit agents (`POST /api/v1/ai/agent/propose`, explicit human approve/reject in Core API & UI), centralized `LLMRouter`, versioned prompt registry, Redis response caching, per-tenant monthly AI budgets (`402` enforcement + `usage.logged` aggregator `services/usage`), and cost/latency/cache dashboards.
+- [ ] **Phase 5 — Platform & Incidents** *(Next)*: Full OpenTelemetry telemetry pipeline, anomaly detection, runbook RAG incident engine, allowlisted remediator with audit log.
 - [ ] **Phase 6 — Deploy & Harden**: Kubernetes/Helm/Terraform/ArgoCD canary releases, load/chaos/security testing, published benchmarks.
 
 ## Repository Structure
@@ -31,7 +31,8 @@ nexus/
 │   ├── collab/              # Real-time Yjs WebSocket server, Redis pub/sub, compaction
 │   ├── core-api/            # FastAPI: orgs, workspaces, pages, versions, comments, RBAC, Kafka events
 │   ├── indexer/             # Kafka consumer: parse, chunk, embed, attach ACL tags -> pgvector
-│   └── ai/                  # Hybrid search (in-query ACLs), RAG citations, summarize, CI evals
+│   ├── ai/                  # Hybrid search (in-query ACLs), RAG citations, LLM router, agents, evals
+│   └── usage/               # Kafka usage.logged aggregator -> Postgres daily rollups & Redis budgets
 ├── packages/
 │   ├── api-types/           # Generated TypeScript API types from OpenAPI
 │   ├── schemas/             # Versioned Kafka event JSON Schemas & registry tool
@@ -56,6 +57,7 @@ docker-compose up --build
 - Core API: `http://localhost:8000/docs`
 - AI Service: `http://localhost:8001/docs`
 - Indexer Health: `http://localhost:8002/healthz`
+- Usage Health: `http://localhost:8003/healthz`
 - Redpanda Schema Registry: `http://localhost:18081/subjects`
 
 ## Running Checks Locally
@@ -78,5 +80,6 @@ npm run test
 - [ADR 0002: Multi-Tenancy, RBAC, and ACL Model](docs/adr/0002-tenancy-rbac-and-acl-model.md)
 - [ADR 0003: Real-Time Yjs Collaboration and Compaction](docs/adr/0003-realtime-yjs-collab-and-compaction.md)
 - [ADR 0004: Kafka Event Bus, Hybrid RAG, and In-Query ACL Filtering](docs/adr/0004-kafka-hybrid-rag-and-in-query-acl.md)
+- [ADR 0005: LLM Router, Per-Tenant Budgets, Caching, and Agent Approvals](docs/adr/0005-llm-router-budgets-caching-and-agent-approvals.md)
 - [Threat Model](docs/threat-model.md)
 

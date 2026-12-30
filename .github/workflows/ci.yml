@@ -63,6 +63,24 @@ jobs:
       - name: Enforce AI Quality & Zero-Leak CI Gate
         run: python -m evals.run_evals --min-recall 0.85 --min-grounding 0.85 --max-leaks 0
 
+  usage:
+    name: Usage & Cost Aggregator (lint & test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/usage
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+      - name: Lint with ruff
+        run: ruff check app tests
+      - name: Run pytest
+        run: pytest
+
   node-workspaces:
     name: Gateway, Collab & Web (lint, build & test)
     runs-on: ubuntu-latest

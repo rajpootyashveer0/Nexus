@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bot,
   Building2,
+  Coins,
   Download,
   FileText,
   FolderKanban,
@@ -41,6 +42,8 @@ export function WorkspaceShell() {
   const [memberRole, setMemberRole] = useState<WorkspaceRole>("editor");
   const [showMembers, setShowMembers] = useState(false);
   const [showAiPanel, setShowAiPanel] = useState(false);
+  const [showAiUsage, setShowAiUsage] = useState(false);
+  const [budgetInput, setBudgetInput] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const meQuery = useQuery({ queryKey: ["me"], queryFn: api.me });
@@ -100,6 +103,20 @@ export function WorkspaceShell() {
     queryKey: ["members", selectedWsId],
     queryFn: () => api.listWorkspaceMembers(selectedWsId!),
     enabled: Boolean(selectedWsId) && showMembers,
+  });
+
+  const aiUsageQuery = useQuery({
+    queryKey: ["ai-usage", selectedOrgId],
+    queryFn: () => api.getAiUsage(selectedOrgId!),
+    enabled: Boolean(selectedOrgId) && showAiUsage,
+  });
+
+  const updateBudgetMutation = useMutation({
+    mutationFn: (amountUsd: number) => api.updateOrgBudget(selectedOrgId!, amountUsd),
+    onSuccess: () => {
+      setBudgetInput("");
+      queryClient.invalidateQueries({ queryKey: ["ai-usage", selectedOrgId] });
+    },
   });
 
   const createOrgMutation = useMutation({
@@ -198,6 +215,7 @@ export function WorkspaceShell() {
   }
 
   const activeWorkspace = workspacesQuery.data?.find((w) => w.id === selectedWsId) ?? null;
+  const activeOrg = orgsQuery.data?.find((o) => o.id === selectedOrgId) ?? null;
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-950 text-slate-100">
@@ -288,9 +306,9 @@ export function WorkspaceShell() {
                     onClick={() => setSelectedWsId(ws.id)}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm transition ${
                       ws.id === selectedWsId
-                        ? "bg-indigo-600/20 text-indigo-200"
-                        : "text-slate-300 hover:bg-slate-800/70"
-                    }`}
+                      ? "bg-indigo-600/20 text-indigo-200"
+                      : "text-slate-300 hover:bg-slate-800/70"
+                      }`}
                   >
                     <span className="truncate">{ws.name}</span>
                     <span className="text-[11px] uppercase text-slate-500">{ws.role}</span>
@@ -336,11 +354,10 @@ export function WorkspaceShell() {
                     key={p.id}
                     type="button"
                     onClick={() => setSelectedPageId(p.id)}
-                    className={`flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-sm transition ${
-                      p.id === selectedPageId
-                        ? "bg-slate-800 text-slate-100"
-                        : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
-                    }`}
+                    className={`flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-sm transition ${p.id === selectedPageId
+                      ? "bg-slate-800 text-slate-100"
+                      : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                      }`}
                   >
                     <span className="truncate">{p.title}</span>
                   </button>
@@ -396,14 +413,27 @@ export function WorkspaceShell() {
             <button
               type="button"
               onClick={() => setShowAiPanel((v) => !v)}
-              className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
-                showAiPanel
-                  ? "border-indigo-500 bg-indigo-600/20 text-indigo-200"
-                  : "border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800"
-              }`}
+              className={`flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${showAiPanel
+                ? "border-indigo-500 bg-indigo-600/20 text-indigo-200"
+                : "border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800"
+                }`}
             >
               <Bot className="h-4 w-4 text-indigo-400" /> Search & AI Assistant
             </button>
+
+            {selectedOrgId && (
+              <button
+                type="button"
+                onClick={() => setShowAiUsage((v) => !v)}
+                className={`mt-2 flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                  showAiUsage
+                    ? "border-emerald-500 bg-emerald-600/20 text-emerald-200"
+                    : "border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800"
+                }`}
+              >
+                <Coins className="h-4 w-4 text-emerald-400" /> AI Budgets & Usage
+              </button>
+            )}
 
             {selectedPageId && (
               <button
@@ -429,99 +459,207 @@ export function WorkspaceShell() {
 
       <main className="flex flex-1 overflow-hidden">
         <div className="flex flex-1 flex-col overflow-hidden">
-        {showMembers && activeWorkspace && (
+        {showAiUsage && selectedOrgId && (
           <div className="border-b border-slate-800 bg-slate-900/60 px-6 py-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-200">
-                Members — {activeWorkspace.name}
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+                <Coins className="h-4 w-4 text-emerald-400" />
+                AI Cost & Budget Dashboard — {activeOrg?.name ?? "Organization"}
               </h2>
               <button
                 type="button"
-                onClick={() => setShowMembers(false)}
+                onClick={() => setShowAiUsage(false)}
                 className="text-xs text-slate-400 hover:text-slate-200"
               >
                 Close
               </button>
             </div>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {membersQuery.data?.map((m) => (
-                <span
-                  key={m.user_id}
-                  className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-300"
-                >
-                  {m.email} · <strong>{m.role}</strong>
-                </span>
-              ))}
-            </div>
-            {canManageWorkspace(activeWorkspace.role) && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (memberEmail.trim()) {
-                    addMemberMutation.mutate({ email: memberEmail.trim(), role: memberRole });
-                  }
-                }}
-                className="mt-3 flex flex-wrap items-center gap-2"
-              >
-                <input
-                  type="email"
-                  value={memberEmail}
-                  onChange={(e) => setMemberEmail(e.target.value)}
-                  placeholder="teammate@company.com"
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-200"
-                />
-                <select
-                  value={memberRole}
-                  onChange={(e) => setMemberRole(e.target.value as WorkspaceRole)}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
-                >
-                  <option value="editor">editor</option>
-                  <option value="viewer">viewer</option>
-                  <option value="owner">owner</option>
-                </select>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500"
-                >
-                  Assign Role
-                </button>
-              </form>
+            {aiUsageQuery.data ? (
+              <div className="mt-3 space-y-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
+                    <p className="text-[10px] uppercase text-slate-400">Monthly Budget</p>
+                    <p className="text-sm font-semibold text-slate-100">
+                      ${aiUsageQuery.data.monthly_budget_usd.toFixed(2)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
+                    <p className="text-[10px] uppercase text-slate-400">Current Spend</p>
+                    <p className="text-sm font-semibold text-amber-300">
+                      ${aiUsageQuery.data.current_month_spend_usd.toFixed(4)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
+                    <p className="text-[10px] uppercase text-slate-400">Remaining</p>
+                    <p className="text-sm font-semibold text-emerald-300">
+                      ${aiUsageQuery.data.remaining_budget_usd.toFixed(4)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
+                    <p className="text-[10px] uppercase text-slate-400">Cache Hit Rate</p>
+                    <p className="text-sm font-semibold text-indigo-300">
+                      {(aiUsageQuery.data.cache_hit_rate * 100).toFixed(1)}% (
+                      {aiUsageQuery.data.cache_hits}/{aiUsageQuery.data.total_requests})
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
+                    <p className="text-[10px] uppercase text-slate-400">Avg Latency</p>
+                    <p className="text-sm font-semibold text-slate-100">
+                      {aiUsageQuery.data.avg_latency_ms.toFixed(1)} ms
+                    </p>
+                  </div>
+                </div>
+
+                {aiUsageQuery.data.by_model.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {aiUsageQuery.data.by_model.map((m) => (
+                      <span
+                        key={m.model}
+                        className="rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1 text-xs text-slate-300"
+                      >
+                        <strong>{m.model}</strong>: {m.request_count} req · $
+                        {m.total_cost_usd.toFixed(4)} · {m.avg_latency_ms.toFixed(1)} ms
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {activeOrg?.role === "owner" && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const val = Number(budgetInput);
+                      if (!Number.isNaN(val) && val >= 0) {
+                        updateBudgetMutation.mutate(val);
+                      }
+                    }}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={budgetInput}
+                      onChange={(e) => setBudgetInput(e.target.value)}
+                      placeholder="New monthly budget (USD)"
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-200"
+                    />
+                    <button
+                      type="submit"
+                      disabled={updateBudgetMutation.isPending}
+                      className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                    >
+                      Update Budget
+                    </button>
+                  </form>
+                )}
+              </div>
+            ) : (
+              <p className="mt-2 text-xs text-slate-400">Loading AI usage metrics...</p>
             )}
           </div>
         )}
 
-        {activePageQuery.data && meQuery.data ? (
-          <PageEditor
-            key={`${activePageQuery.data.id}:${activePageQuery.data.doc_epoch}`}
-            page={activePageQuery.data}
-            currentUser={meQuery.data}
-            onSave={async (payload) => {
-              await updatePageMutation.mutateAsync(payload);
-            }}
-            onVersionRestored={() => {
-              queryClient.invalidateQueries({ queryKey: ["page", selectedPageId] });
-              queryClient.invalidateQueries({ queryKey: ["pages", selectedWsId] });
-            }}
-            isSaving={updatePageMutation.isPending}
-            saveError={saveError}
-          />
-        ) : (
-          <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-slate-500">
-            <FileText className="mb-3 h-10 w-10 text-slate-700" />
-            <p className="text-sm">
-              {selectedWsId
-                ? "Select or create a page in this workspace to start editing."
-                : "Create an organization and workspace on the left to get started."}
-            </p>
-          </div>
-        )}
+          {showMembers && activeWorkspace && (
+            <div className="border-b border-slate-800 bg-slate-900/60 px-6 py-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-200">
+                  Members — {activeWorkspace.name}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowMembers(false)}
+                  className="text-xs text-slate-400 hover:text-slate-200"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {membersQuery.data?.map((m) => (
+                  <span
+                    key={m.user_id}
+                    className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-300"
+                  >
+                    {m.email} · <strong>{m.role}</strong>
+                  </span>
+                ))}
+              </div>
+              {canManageWorkspace(activeWorkspace.role) && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (memberEmail.trim()) {
+                      addMemberMutation.mutate({ email: memberEmail.trim(), role: memberRole });
+                    }
+                  }}
+                  className="mt-3 flex flex-wrap items-center gap-2"
+                >
+                  <input
+                    type="email"
+                    value={memberEmail}
+                    onChange={(e) => setMemberEmail(e.target.value)}
+                    placeholder="teammate@company.com"
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-200"
+                  />
+                  <select
+                    value={memberRole}
+                    onChange={(e) => setMemberRole(e.target.value as WorkspaceRole)}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+                  >
+                    <option value="editor">editor</option>
+                    <option value="viewer">viewer</option>
+                    <option value="owner">owner</option>
+                  </select>
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500"
+                  >
+                    Assign Role
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
+          {activePageQuery.data && meQuery.data ? (
+            <PageEditor
+              key={`${activePageQuery.data.id}:${activePageQuery.data.doc_epoch}`}
+              page={activePageQuery.data}
+              currentUser={meQuery.data}
+              onSave={async (payload) => {
+                await updatePageMutation.mutateAsync(payload);
+              }}
+              onVersionRestored={() => {
+                queryClient.invalidateQueries({ queryKey: ["page", selectedPageId] });
+                queryClient.invalidateQueries({ queryKey: ["pages", selectedWsId] });
+              }}
+              isSaving={updatePageMutation.isPending}
+              saveError={saveError}
+            />
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-slate-500">
+              <FileText className="mb-3 h-10 w-10 text-slate-700" />
+              <p className="text-sm">
+                {selectedWsId
+                  ? "Select or create a page in this workspace to start editing."
+                  : "Create an organization and workspace on the left to get started."}
+              </p>
+            </div>
+          )}
         </div>
 
         {showAiPanel && (
           <AiAssistantPanel
             workspaceId={selectedWsId}
+            organizationId={selectedOrgId}
+            pageId={selectedPageId}
+            canEdit={canEditPage(activePageQuery.data?.effective_role ?? activeWorkspace?.role)}
             activePageText={activePageQuery.data?.content_text ?? ""}
             onSelectPage={(pid) => setSelectedPageId(pid)}
+            onProposalApplied={() => {
+              queryClient.invalidateQueries({ queryKey: ["page", selectedPageId] });
+              queryClient.invalidateQueries({ queryKey: ["pages", selectedWsId] });
+            }}
             onClose={() => setShowAiPanel(false)}
           />
         )}

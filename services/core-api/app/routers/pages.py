@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_db
 from app.models.tenancy import User
 from app.schemas.tenancy import (
+    AgentProposalCreate,
+    AgentProposalResponse,
     MarkdownExportResponse,
     PageCommentCreate,
     PageCommentResponse,
@@ -187,4 +189,51 @@ async def export_page(
 ) -> MarkdownExportResponse:
     """Export a page as Markdown."""
     return await svc.export_page_markdown(db, page_id, current_user)
+
+
+@router.get("/{page_id}/proposals", response_model=list[AgentProposalResponse])
+async def list_proposals(
+    page_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[AgentProposalResponse]:
+    """List AI agent edit proposals for a page."""
+    return await svc.list_page_proposals(db, page_id, current_user)
+
+
+@router.post(
+    "/{page_id}/proposals",
+    response_model=AgentProposalResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_proposal(
+    page_id: uuid.UUID,
+    payload: AgentProposalCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> AgentProposalResponse:
+    """Create a pending AI agent edit proposal (requires approval before applying)."""
+    return await svc.create_page_proposal(db, page_id, current_user, payload)
+
+
+@router.post("/{page_id}/proposals/{proposal_id}/approve", response_model=AgentProposalResponse)
+async def approve_proposal(
+    page_id: uuid.UUID,
+    proposal_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> AgentProposalResponse:
+    """Approve and apply an AI agent edit proposal to the page."""
+    return await svc.approve_page_proposal(db, page_id, proposal_id, current_user)
+
+
+@router.post("/{page_id}/proposals/{proposal_id}/reject", response_model=AgentProposalResponse)
+async def reject_proposal(
+    page_id: uuid.UUID,
+    proposal_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> AgentProposalResponse:
+    """Reject an AI agent edit proposal without modifying the page."""
+    return await svc.reject_page_proposal(db, page_id, proposal_id, current_user)
 

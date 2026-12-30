@@ -15,8 +15,11 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str = "postgresql://nexus:change_me_in_env@localhost:5432/nexus"
+    redis_url: str = "redis://localhost:6379/0"
     core_api_url: str = "http://localhost:8000"
     internal_auth_secret: str | None = None
+    kafka_bootstrap_servers: str = "localhost:19092"
+    kafka_enabled: bool = False
 
     embedding_provider: str = "local"
     embedding_model: str = "local-hash-384"

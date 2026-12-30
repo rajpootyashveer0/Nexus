@@ -68,7 +68,7 @@ async def leak_client(
     multi_tenant_retriever: InMemoryHybridRetriever,
 ) -> AsyncIterator[AsyncClient]:
     """HTTPX client mapped to Tenant B user and unprivileged outsider."""
-    settings = Settings(otel_enabled=False)
+    settings = Settings(otel_enabled=False, kafka_enabled=False, redis_url="")
     app = create_app(settings)
 
     class AdversarialAclResolver:

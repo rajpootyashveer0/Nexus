@@ -1028,6 +1028,294 @@
         }
       }
     },
+    "/api/v1/orgs/{org_id}/ai-usage": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "summary": "Get Org Ai Usage",
+        "description": "Get monthly AI spend, budget remaining, cache hit rate, and latency breakdown.",
+        "operationId": "get_org_ai_usage_api_v1_orgs__org_id__ai_usage_get",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-nexus-user-sub",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Sub"
+            }
+          },
+          {
+            "name": "x-nexus-user-email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Email"
+            }
+          },
+          {
+            "name": "x-nexus-user-name",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Name"
+            }
+          },
+          {
+            "name": "x-nexus-timestamp",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Timestamp"
+            }
+          },
+          {
+            "name": "x-nexus-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiUsageSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "organizations"
+        ],
+        "summary": "Record Org Ai Usage",
+        "description": "Record an AI usage metric entry for the organization.",
+        "operationId": "record_org_ai_usage_api_v1_orgs__org_id__ai_usage_post",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-nexus-user-sub",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Sub"
+            }
+          },
+          {
+            "name": "x-nexus-user-email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Email"
+            }
+          },
+          {
+            "name": "x-nexus-user-name",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Name"
+            }
+          },
+          {
+            "name": "x-nexus-timestamp",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Timestamp"
+            }
+          },
+          {
+            "name": "x-nexus-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiUsageRecordCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiUsageSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{org_id}/workspaces": {
       "get": {
         "tags": [
@@ -4094,10 +4382,916 @@
           }
         }
       }
+    },
+    "/api/v1/pages/{page_id}/proposals": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "List Proposals",
+        "description": "List AI agent edit proposals for a page.",
+        "operationId": "list_proposals_api_v1_pages__page_id__proposals_get",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-nexus-user-sub",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Sub"
+            }
+          },
+          {
+            "name": "x-nexus-user-email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Email"
+            }
+          },
+          {
+            "name": "x-nexus-user-name",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Name"
+            }
+          },
+          {
+            "name": "x-nexus-timestamp",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Timestamp"
+            }
+          },
+          {
+            "name": "x-nexus-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentProposalResponse"
+                  },
+                  "title": "Response List Proposals Api V1 Pages  Page Id  Proposals Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Create Proposal",
+        "description": "Create a pending AI agent edit proposal (requires approval before applying).",
+        "operationId": "create_proposal_api_v1_pages__page_id__proposals_post",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-nexus-user-sub",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Sub"
+            }
+          },
+          {
+            "name": "x-nexus-user-email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Email"
+            }
+          },
+          {
+            "name": "x-nexus-user-name",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Name"
+            }
+          },
+          {
+            "name": "x-nexus-timestamp",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Timestamp"
+            }
+          },
+          {
+            "name": "x-nexus-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentProposalCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProposalResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/proposals/{proposal_id}/approve": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Approve Proposal",
+        "description": "Approve and apply an AI agent edit proposal to the page.",
+        "operationId": "approve_proposal_api_v1_pages__page_id__proposals__proposal_id__approve_post",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Proposal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-nexus-user-sub",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Sub"
+            }
+          },
+          {
+            "name": "x-nexus-user-email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Email"
+            }
+          },
+          {
+            "name": "x-nexus-user-name",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Name"
+            }
+          },
+          {
+            "name": "x-nexus-timestamp",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Timestamp"
+            }
+          },
+          {
+            "name": "x-nexus-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProposalResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/proposals/{proposal_id}/reject": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Reject Proposal",
+        "description": "Reject an AI agent edit proposal without modifying the page.",
+        "operationId": "reject_proposal_api_v1_pages__page_id__proposals__proposal_id__reject_post",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Proposal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "x-nexus-user-sub",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Sub"
+            }
+          },
+          {
+            "name": "x-nexus-user-email",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Email"
+            }
+          },
+          {
+            "name": "x-nexus-user-name",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-User-Name"
+            }
+          },
+          {
+            "name": "x-nexus-timestamp",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Timestamp"
+            }
+          },
+          {
+            "name": "x-nexus-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Nexus-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProposalResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AgentProposalCreate": {
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Instruction"
+          },
+          "proposed_title": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Proposed Title"
+          },
+          "proposed_content_text": {
+            "type": "string",
+            "title": "Proposed Content Text"
+          },
+          "proposed_content_json": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Proposed Content Json"
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale",
+            "default": ""
+          },
+          "prompt_version": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Prompt Version",
+            "default": "agent_edit@v1"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Model",
+            "default": "local-extractive-v1"
+          }
+        },
+        "type": "object",
+        "required": [
+          "instruction",
+          "proposed_title",
+          "proposed_content_text",
+          "proposed_content_json"
+        ],
+        "title": "AgentProposalCreate",
+        "description": "Create a pending AI agent edit proposal (never applied until approved)."
+      },
+      "AgentProposalResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "proposed_by_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Proposed By Id"
+          },
+          "proposed_by_email": {
+            "type": "string",
+            "title": "Proposed By Email"
+          },
+          "instruction": {
+            "type": "string",
+            "title": "Instruction"
+          },
+          "base_version": {
+            "type": "integer",
+            "title": "Base Version"
+          },
+          "proposed_title": {
+            "type": "string",
+            "title": "Proposed Title"
+          },
+          "proposed_content_text": {
+            "type": "string",
+            "title": "Proposed Content Text"
+          },
+          "proposed_content_json": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Proposed Content Json"
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale"
+          },
+          "prompt_version": {
+            "type": "string",
+            "title": "Prompt Version"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reviewed_by_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By Id"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "page_id",
+          "organization_id",
+          "proposed_by_id",
+          "proposed_by_email",
+          "instruction",
+          "base_version",
+          "proposed_title",
+          "proposed_content_text",
+          "proposed_content_json",
+          "rationale",
+          "prompt_version",
+          "model",
+          "status",
+          "reviewed_by_id",
+          "reviewed_at",
+          "created_at"
+        ],
+        "title": "AgentProposalResponse",
+        "description": "Agent edit proposal record."
+      },
+      "AiUsageModelBreakdown": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "request_count": {
+            "type": "integer",
+            "title": "Request Count"
+          },
+          "cache_hits": {
+            "type": "integer",
+            "title": "Cache Hits"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          },
+          "total_cost_usd": {
+            "type": "number",
+            "title": "Total Cost Usd"
+          },
+          "avg_latency_ms": {
+            "type": "number",
+            "title": "Avg Latency Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "request_count",
+          "cache_hits",
+          "prompt_tokens",
+          "completion_tokens",
+          "total_cost_usd",
+          "avg_latency_ms"
+        ],
+        "title": "AiUsageModelBreakdown",
+        "description": "Per-model AI usage summary."
+      },
+      "AiUsageRecordCreate": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Model"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Completion Tokens"
+          },
+          "cost_usd": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Cost Usd"
+          },
+          "latency_ms": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Latency Ms"
+          },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "prompt_tokens",
+          "completion_tokens",
+          "cost_usd",
+          "latency_ms"
+        ],
+        "title": "AiUsageRecordCreate",
+        "description": "Record an AI usage event into daily aggregates."
+      },
+      "AiUsageSummaryResponse": {
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id"
+          },
+          "monthly_budget_usd": {
+            "type": "number",
+            "title": "Monthly Budget Usd"
+          },
+          "current_month_spend_usd": {
+            "type": "number",
+            "title": "Current Month Spend Usd"
+          },
+          "remaining_budget_usd": {
+            "type": "number",
+            "title": "Remaining Budget Usd"
+          },
+          "total_requests": {
+            "type": "integer",
+            "title": "Total Requests"
+          },
+          "cache_hits": {
+            "type": "integer",
+            "title": "Cache Hits"
+          },
+          "cache_hit_rate": {
+            "type": "number",
+            "title": "Cache Hit Rate"
+          },
+          "avg_latency_ms": {
+            "type": "number",
+            "title": "Avg Latency Ms"
+          },
+          "by_model": {
+            "items": {
+              "$ref": "#/components/schemas/AiUsageModelBreakdown"
+            },
+            "type": "array",
+            "title": "By Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organization_id",
+          "monthly_budget_usd",
+          "current_month_spend_usd",
+          "remaining_budget_usd",
+          "total_requests",
+          "cache_hits",
+          "cache_hit_rate",
+          "avg_latency_ms",
+          "by_model"
+        ],
+        "title": "AiUsageSummaryResponse",
+        "description": "Monthly AI budget and cost/latency dashboard metrics for an organization."
+      },
       "CallerAclResponse": {
         "properties": {
           "user_id": {
@@ -4111,6 +5305,15 @@
             },
             "type": "array",
             "title": "Acl Tags"
+          },
+          "organization_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Organization Ids",
+            "default": []
           }
         },
         "type": "object",
@@ -4119,7 +5322,7 @@
           "acl_tags"
         ],
         "title": "CallerAclResponse",
-        "description": "Authoritative ACL principal tags for the authenticated caller."
+        "description": "Authoritative ACL principal tags and tenant org memberships for the caller."
       },
       "HTTPValidationError": {
         "properties": {
@@ -4989,6 +6192,10 @@
             "type": "integer",
             "title": "Max Requests Per Minute"
           },
+          "monthly_ai_budget_usd": {
+            "type": "number",
+            "title": "Monthly Ai Budget Usd"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -5001,6 +6208,7 @@
           "max_workspaces",
           "max_pages",
           "max_requests_per_minute",
+          "monthly_ai_budget_usd",
           "updated_at"
         ],
         "title": "TenantQuotaResponse",
@@ -5046,6 +6254,19 @@
               }
             ],
             "title": "Max Requests Per Minute"
+          },
+          "monthly_ai_budget_usd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Ai Budget Usd"
           }
         },
         "type": "object",

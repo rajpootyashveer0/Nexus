@@ -37,6 +37,7 @@ class TenantQuotaResponse(BaseModel):
     max_workspaces: int
     max_pages: int
     max_requests_per_minute: int
+    monthly_ai_budget_usd: float
     updated_at: datetime
 
 
@@ -46,6 +47,7 @@ class TenantQuotaUpdate(BaseModel):
     max_workspaces: int | None = Field(default=None, ge=1, le=10000)
     max_pages: int | None = Field(default=None, ge=1, le=1000000)
     max_requests_per_minute: int | None = Field(default=None, ge=10, le=100000)
+    monthly_ai_budget_usd: float | None = Field(default=None, ge=0.0, le=100000.0)
 
 
 class OrganizationCreate(BaseModel):
@@ -268,4 +270,75 @@ class MarkdownExportResponse(BaseModel):
     title: str
     markdown: str
     version: int
+
+
+class AiUsageModelBreakdown(BaseModel):
+    """Per-model AI usage summary."""
+
+    model: str
+    request_count: int
+    cache_hits: int
+    prompt_tokens: int
+    completion_tokens: int
+    total_cost_usd: float
+    avg_latency_ms: float
+
+
+class AiUsageSummaryResponse(BaseModel):
+    """Monthly AI budget and cost/latency dashboard metrics for an organization."""
+
+    organization_id: uuid.UUID
+    monthly_budget_usd: float
+    current_month_spend_usd: float
+    remaining_budget_usd: float
+    total_requests: int
+    cache_hits: int
+    cache_hit_rate: float
+    avg_latency_ms: float
+    by_model: list[AiUsageModelBreakdown]
+
+
+class AiUsageRecordCreate(BaseModel):
+    """Record an AI usage event into daily aggregates."""
+
+    model: str = Field(min_length=1, max_length=120)
+    prompt_tokens: int = Field(ge=0)
+    completion_tokens: int = Field(ge=0)
+    cost_usd: float = Field(ge=0.0)
+    latency_ms: float = Field(ge=0.0)
+    cached: bool = False
+
+
+class AgentProposalCreate(BaseModel):
+    """Create a pending AI agent edit proposal (never applied until approved)."""
+
+    instruction: str = Field(min_length=1, max_length=2000)
+    proposed_title: str = Field(min_length=1, max_length=255)
+    proposed_content_text: str
+    proposed_content_json: dict[str, Any]
+    rationale: str = ""
+    prompt_version: str = Field(default="agent_edit@v1", max_length=64)
+    model: str = Field(default="local-extractive-v1", max_length=120)
+
+
+class AgentProposalResponse(BaseModel):
+    """Agent edit proposal record."""
+
+    id: uuid.UUID
+    page_id: uuid.UUID
+    organization_id: uuid.UUID
+    proposed_by_id: uuid.UUID
+    proposed_by_email: str
+    instruction: str
+    base_version: int
+    proposed_title: str
+    proposed_content_text: str
+    proposed_content_json: dict[str, Any]
+    rationale: str
+    prompt_version: str
+    model: str
+    status: str
+    reviewed_by_id: uuid.UUID | None
+    reviewed_at: datetime | None
+    created_at: datetime
 

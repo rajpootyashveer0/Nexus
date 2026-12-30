@@ -23,9 +23,12 @@ flowchart TB
     AI -.->|Optional| OS[("OpenSearch")]
 
     Core -->|page.updated / page.shared / index.requested| Kafka["Kafka Event Bus + Schema Registry"]
+    AI -->|usage.logged| Kafka
     Kafka --> Indexer["Indexer Worker (Parse, Chunk, Embed, ACL Tags)"]
     Indexer --> PG
-    Kafka -.->|Phase 4| Usage["Usage / Cost Aggregator"]
+    Kafka --> Usage["Usage / Cost Aggregator (Budgets & Metrics)"]
+    Usage --> PG
+    Usage --> Redis
 
     GW -.->|OTel| OTel["OpenTelemetry Collector"]
     Core -.->|OTel| OTel
@@ -91,7 +94,23 @@ Phase 3 satisfies:
 4. **Content & UI Enhancements (`services/core-api`, `apps/web`)**:
    - Markdown import/export and in-app Search & AI Assistant panel.
 
-## 5. Design Invariants
+## 5. Phase 4 (Agents and Cost Control) Scope
+
+Phase 4 satisfies:
+> **Done when:** agent edits apply only after approval, and budgets stop overspend.
+
+### Phase 4 Additions
+
+1. **Centralized LLM Router (`services/ai`)**:
+   - Versioned prompt registry, model routing (`local` / OpenAI-compatible tiers), Redis/in-memory response caching, and pre-call per-tenant budget enforcement.
+2. **Approval-Gated Edit Agent (`services/ai` + `services/core-api`)**:
+   - Agent proposes structured edits into `agent_edit_proposals` (`pending`); pages update only when an `editor`/`owner` approves the proposal.
+3. **Usage & Cost Aggregator (`services/usage`)**:
+   - Consumes `nexus.usage.logged` events from Kafka and aggregates daily cost, tokens, latency, and cache hit rate into `ai_usage_daily` + Redis spend counters.
+4. **Web UI (`apps/web`)**:
+   - Agent "Propose Edit" flow with diff preview + Approve/Reject actions, plus Cost, Latency & Cache Savings dashboard.
+
+## 6. Design Invariants
 
 - **CRDT-first collaboration**: Page content schema stores both rich-text JSON/Markdown representation (Phase 1) and reserves CRDT state columns for Yjs binary snapshots (Phase 2).
 - **ACL tags inside search**: Permissions are modeled explicitly on workspaces and pages from day one so Phase 3 indexers can attach ACL tags and filter inside search queries.

@@ -58,7 +58,7 @@ def ai_retriever() -> InMemoryHybridRetriever:
 @pytest.fixture
 async def ai_client(ai_retriever: InMemoryHybridRetriever) -> AsyncIterator[AsyncClient]:
     """Create HTTPX client wired to test AI app with token-mapped ACL resolver."""
-    settings = Settings(otel_enabled=False)
+    settings = Settings(otel_enabled=False, kafka_enabled=False, redis_url="")
     app = create_app(settings)
 
     class StubAclResolver:

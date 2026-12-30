@@ -29,6 +29,7 @@
     "prompt_tokens": { "type": "integer", "minimum": 0 },
     "completion_tokens": { "type": "integer", "minimum": 0 },
     "estimated_cost_usd": { "type": "number", "minimum": 0 },
+    "latency_ms": { "type": "number", "minimum": 0 },
     "cached": { "type": "boolean" }
   }
 }

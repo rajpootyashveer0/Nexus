@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 import httpx
@@ -22,6 +22,8 @@ class CallerContext:
     subject: str
     email: str
     acl_tags: list[str]
+    organization_ids: list[str] = field(default_factory=list)
+    auth_headers: dict[str, str] = field(default_factory=dict)
 
 
 class AclResolver(Protocol):
@@ -127,6 +129,8 @@ class CoreApiAclResolver:
             subject=gateway_headers.get("x-nexus-user-sub", str(data["user_id"])),
             email=gateway_headers.get("x-nexus-user-email", ""),
             acl_tags=[str(t) for t in data["acl_tags"]],
+            organization_ids=[str(o) for o in data.get("organization_ids", [])],
+            auth_headers=headers,
         )
 
 

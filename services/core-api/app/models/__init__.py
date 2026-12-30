@@ -1,6 +1,8 @@
 """SQLAlchemy ORM models package."""
 
 from app.models.tenancy import (
+    AgentEditProposal,
+    AiUsageDaily,
     Organization,
     OrganizationMembership,
     OrgRole,
@@ -17,6 +19,8 @@ from app.models.tenancy import (
 )
 
 __all__ = [
+    "AgentEditProposal",
+    "AiUsageDaily",
     "OrgRole",
     "Organization",
     "OrganizationMembership",

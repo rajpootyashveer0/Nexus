@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     LargeBinary,
@@ -134,6 +136,7 @@ class TenantQuota(Base):
     max_workspaces: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     max_pages: Mapped[int] = mapped_column(Integer, nullable=False, default=500)
     max_requests_per_minute: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    monthly_ai_budget_usd: Mapped[float] = mapped_column(Float, nullable=False, default=25.0)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
     )
@@ -320,3 +323,58 @@ class PageComment(Base):
     )
 
     page: Mapped[Page] = relationship(back_populates="comments")
+
+
+class AiUsageDaily(Base):
+    """Daily aggregated AI cost, token, cache, and latency metrics per tenant and model."""
+
+    __tablename__ = "ai_usage_daily"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "usage_date", "model", name="uq_ai_usage_org_day_mod"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    usage_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    model: Mapped[str] = mapped_column(String(120), nullable=False)
+    request_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cache_hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_cost_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    total_latency_ms: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+
+
+class AgentEditProposal(Base):
+    """Approval-gated AI agent edit proposal (never applied to Page until approved)."""
+
+    __tablename__ = "agent_edit_proposals"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    page_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("pages.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    proposed_by_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    instruction: Mapped[str] = mapped_column(Text, nullable=False)
+    base_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    proposed_title: Mapped[str] = mapped_column(String(255), nullable=False)
+    proposed_content_text: Mapped[str] = mapped_column(Text, nullable=False)
+    proposed_content_json: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    prompt_version: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="agent_edit@v1"
+    )
+    model: Mapped[str] = mapped_column(String(120), nullable=False, default="local-extractive-v1")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    reviewed_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
