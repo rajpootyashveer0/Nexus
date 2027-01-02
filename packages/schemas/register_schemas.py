@@ -14,6 +14,9 @@ TOPICS = {
     "page.shared.schema.json": "nexus.page.shared-value",
     "index.requested.schema.json": "nexus.index.requested-value",
     "usage.logged.schema.json": "nexus.usage.logged-value",
+    "telemetry.metric.schema.json": "nexus.telemetry.metrics-value",
+    "anomaly.detected.schema.json": "nexus.anomaly.detected-value",
+    "remediation.executed.schema.json": "nexus.remediation.executed-value",
 }
 
 

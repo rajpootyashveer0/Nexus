@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexus.dev/schemas/events/v1/anomaly.detected.schema.json",
+  "title": "AnomalyDetectedEventV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "fingerprint",
+    "service",
+    "metric_name",
+    "observed_value",
+    "baseline_value",
+    "z_score",
+    "severity",
+    "symptom_summary",
+    "detected_at"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "minLength": 1 },
+    "event_type": { "type": "string", "const": "anomaly.detected.v1" },
+    "fingerprint": { "type": "string", "minLength": 1 },
+    "service": { "type": "string", "minLength": 1 },
+    "metric_name": { "type": "string", "enum": ["error_rate", "p95_latency_ms", "ai_spend_usd"] },
+    "observed_value": { "type": "number" },
+    "baseline_value": { "type": "number" },
+    "z_score": { "type": "number" },
+    "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+    "symptom_summary": { "type": "string", "minLength": 1 },
+    "trace_id": { "type": ["string", "null"] },
+    "detected_at": { "type": "string", "format": "date-time" }
+  }
+}

@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from typing import Any, Protocol
 
 import httpx
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
 from app.auth import CallerContext, get_caller_context
@@ -266,6 +266,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/readyz")
     async def readyz() -> dict[str, str]:
         return {"status": "ready"}
+
+    @app.get("/metrics")
+    async def metrics() -> Response:
+        body = (
+            "# HELP nexus_service_up Whether nexus-ai is serving traffic.\n"
+            "# TYPE nexus_service_up gauge\n"
+            'nexus_service_up{service="nexus-ai"} 1\n'
+        )
+        return Response(content=body, media_type="text/plain; version=0.0.4")
 
     @router.post("/search", response_model=SearchResponse)
     async def hybrid_search(

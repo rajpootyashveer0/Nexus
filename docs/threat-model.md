@@ -48,3 +48,12 @@ This document tracks security boundaries, assets, threats, and mitigations acros
 | Tenant AI budget exhaustion / cost DoS | Flooding `/ai/chat` or `/ai/agent/propose` beyond monthly org limit | `LLMRouter` checks org monthly spend vs `monthly_ai_budget_usd` prior to uncached LLM execution (`402`) | Budget enforcement tests verifying overspend blocked before LLM call |
 | Cross-tenant cache poisoning | User in Tenant B receiving cached answer generated from Tenant A private docs | Cache keys include `caller_acl_tags` hash (or scope to retrieved authorized chunk IDs + org) | Cache isolation checks across tenants |
 
+## Phase 5 Threats & Mitigations
+
+| Threat | Vector | Mitigation | Verification |
+|---|---|---|---|
+| Unapproved or arbitrary infrastructure remediation | Compromised anomaly/incident pipeline executing destructive shell or cluster commands automatically | `services/remediator` enforces a strict 4-action allowlist (`rollback`, `scale`, `cache_flush`, `feature_flag_off`) and requires explicit operator approval (`POST .../approve`) before execution | Unit & integration tests verifying arbitrary actions return `400` and `pending` proposals never auto-execute |
+| Missing accountability / tampering with remediation history | Executing fixes without traceability or deleting action history | Every approval, rejection, and execution writes an immutable append-only row in `remediation_audit_logs` + `nexus.remediation.executed` Kafka event with actor identity & `trace_id` | Audit log tests verifying immutable entries after approve/reject |
+| Forged remediation approval headers | Sending spoofed `X-Nexus-*` headers directly to `remediator` bypassing `gateway` | `remediator` verifies HMAC-signed internal gateway headers (`X-Nexus-Signature`) or signed bearer JWT when `INTERNAL_AUTH_SECRET` is configured | Auth tests verifying spoofed/missing credentials are rejected (`401`/`403`) |
+
+

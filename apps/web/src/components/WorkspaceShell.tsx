@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Activity,
   Bot,
   Building2,
   Coins,
@@ -18,6 +19,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { canEditPage, canManageWorkspace, type WorkspaceRole } from "@/lib/rbac";
 import { AiAssistantPanel } from "./AiAssistantPanel";
+import { OpsIncidentsPanel } from "./OpsIncidentsPanel";
 import { PageEditor } from "./PageEditor";
 
 function slugify(value: string): string {
@@ -43,6 +45,7 @@ export function WorkspaceShell() {
   const [showMembers, setShowMembers] = useState(false);
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [showAiUsage, setShowAiUsage] = useState(false);
+  const [showOpsPanel, setShowOpsPanel] = useState(false);
   const [budgetInput, setBudgetInput] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -435,6 +438,18 @@ export function WorkspaceShell() {
               </button>
             )}
 
+            <button
+              type="button"
+              onClick={() => setShowOpsPanel((v) => !v)}
+              className={`mt-2 flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                showOpsPanel
+                  ? "border-rose-500 bg-rose-600/20 text-rose-200"
+                  : "border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800"
+              }`}
+            >
+              <Activity className="h-4 w-4 text-rose-400" /> Ops & Incidents
+            </button>
+
             {selectedPageId && (
               <button
                 type="button"
@@ -459,6 +474,7 @@ export function WorkspaceShell() {
 
       <main className="flex flex-1 overflow-hidden">
         <div className="flex flex-1 flex-col overflow-hidden">
+        {showOpsPanel && <OpsIncidentsPanel onClose={() => setShowOpsPanel(false)} />}
         {showAiUsage && selectedOrgId && (
           <div className="border-b border-slate-800 bg-slate-900/60 px-6 py-4">
             <div className="flex items-center justify-between">

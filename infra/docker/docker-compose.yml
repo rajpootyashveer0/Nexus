@@ -73,6 +73,7 @@ services:
       OIDC_JWKS_URL: http://dex:5556/dex/keys
       OIDC_AUDIENCE: ${OIDC_CLIENT_ID:-nexus-web}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-nexus_dev_internal_secret}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_ENABLED: "true"
     ports:
       - "8000:8000"
@@ -94,6 +95,10 @@ services:
       PORT: "8080"
       CORE_API_URL: http://core-api:8000
       AI_SERVICE_URL: http://ai:8001
+      TELEMETRY_URL: http://telemetry-processor:8004
+      ANOMALY_URL: http://anomaly:8005
+      INCIDENT_ENGINE_URL: http://incident-engine:8006
+      REMEDIATOR_URL: http://remediator:8007
       COLLAB_PUBLIC_WS_URL: ws://localhost:8081/ws
       REDIS_URL: redis://redis:6379/0
       OIDC_ISSUER_URL: http://localhost:5556/dex
@@ -101,6 +106,7 @@ services:
       OIDC_AUDIENCE: ${OIDC_CLIENT_ID:-nexus-web}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-nexus_dev_internal_secret}
       CORS_ORIGIN: http://localhost:3000
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_ENABLED: "true"
     ports:
       - "8080:8080"
@@ -121,6 +127,7 @@ services:
       CORE_API_URL: http://core-api:8000
       REDIS_URL: redis://redis:6379/0
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-nexus_dev_internal_secret}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_ENABLED: "true"
     ports:
       - "8081:8081"
@@ -157,6 +164,7 @@ services:
       KAFKA_ENABLED: "true"
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_ENABLED: "true"
     ports:
       - "8002:8002"
@@ -182,6 +190,7 @@ services:
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-local}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_ENABLED: "true"
     ports:
       - "8001:8001"
@@ -203,9 +212,112 @@ services:
       REDIS_URL: redis://redis:6379/0
       KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       KAFKA_ENABLED: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_ENABLED: "true"
     ports:
       - "8003:8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+      core-api:
+        condition: service_started
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ../observability/otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8889:8889"
+
+  prometheus:
+    image: prom/prometheus:v3.0.1
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/slo-alerts.yml:/etc/prometheus/slo-alerts.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - otel-collector
+
+  telemetry-processor:
+    build:
+      context: ../../services/telemetry-processor
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_ENABLED: "true"
+      ANOMALY_SERVICE_URL: http://anomaly:8005
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_ENABLED: "true"
+    ports:
+      - "8004:8004"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      anomaly:
+        condition: service_started
+
+  anomaly:
+    build:
+      context: ../../services/anomaly
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_ENABLED: "true"
+      INCIDENT_ENGINE_URL: http://incident-engine:8006
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_ENABLED: "true"
+    ports:
+      - "8005:8005"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      incident-engine:
+        condition: service_started
+
+  incident-engine:
+    build:
+      context: ../..
+      dockerfile: services/incident-engine/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:-nexus_dev_password}@postgres:5432/${POSTGRES_DB:-nexus}
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_ENABLED: "true"
+      REMEDIATOR_URL: http://remediator:8007
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-nexus_dev_internal_secret}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_ENABLED: "true"
+    ports:
+      - "8006:8006"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+      core-api:
+        condition: service_started
+      remediator:
+        condition: service_started
+
+  remediator:
+    build:
+      context: ../../services/remediator
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:-nexus_dev_password}@postgres:5432/${POSTGRES_DB:-nexus}
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_ENABLED: "true"
+      INCIDENT_ENGINE_URL: http://incident-engine:8006
+      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-nexus_dev_internal_secret}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_ENABLED: "true"
+    ports:
+      - "8007:8007"
     depends_on:
       postgres:
         condition: service_healthy

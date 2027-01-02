@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexus.dev/schemas/events/v1/telemetry.metric.schema.json",
+  "title": "TelemetryMetricEventV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "service",
+    "route",
+    "status_code",
+    "latency_ms",
+    "error",
+    "timestamp"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "minLength": 1 },
+    "event_type": { "type": "string", "const": "telemetry.metric.v1" },
+    "service": { "type": "string", "minLength": 1 },
+    "route": { "type": "string", "minLength": 1 },
+    "status_code": { "type": "integer", "minimum": 100, "maximum": 599 },
+    "latency_ms": { "type": "number", "minimum": 0 },
+    "error": { "type": "boolean" },
+    "cost_usd": { "type": "number", "minimum": 0 },
+    "trace_id": { "type": ["string", "null"] },
+    "timestamp": { "type": "string", "format": "date-time" }
+  }
+}

@@ -6,6 +6,9 @@ Versioned Kafka event schemas (JSON Schema + Avro) used across producers (`core-
 - `events/v1/page.shared.schema.json`
 - `events/v1/index.requested.schema.json`
 - `events/v1/usage.logged.schema.json`
+- `events/v1/telemetry.metric.schema.json`
+- `events/v1/anomaly.detected.schema.json`
+- `events/v1/remediation.executed.schema.json`
 
 ## Schema Rules
 

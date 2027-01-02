@@ -41,6 +41,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
 
   app.get("/healthz", async () => ({ status: "ok" }));
 
+  app.get("/metrics", async (_request, reply) => {
+    const body =
+      "# HELP nexus_service_up Whether nexus-gateway is serving traffic.\n" +
+      "# TYPE nexus_service_up gauge\n" +
+      'nexus_service_up{service="nexus-gateway"} 1\n';
+    return reply.header("content-type", "text/plain; version=0.0.4").send(body);
+  });
+
   app.get("/readyz", async (_request, reply) => {
     try {
       const res = await fetchImpl(`${config.coreApiUrl}/healthz`);
@@ -143,8 +151,17 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
           request.log.warn({ err }, "Rate limiter unavailable; failing open");
         }
 
-        const isAiRoute = request.url.startsWith("/api/v1/ai/") || request.url === "/api/v1/ai";
-        const upstreamBase = isAiRoute ? config.aiServiceUrl : config.coreApiUrl;
+        const routeMap: Array<[string, string]> = [
+          ["/api/v1/ai", config.aiServiceUrl],
+          ["/api/v1/telemetry", config.telemetryUrl],
+          ["/api/v1/anomaly", config.anomalyUrl],
+          ["/api/v1/incidents", config.incidentEngineUrl],
+          ["/api/v1/remediations", config.remediatorUrl],
+        ];
+        const matched = routeMap.find(
+          ([prefix]) => request.url === prefix || request.url.startsWith(`${prefix}/`),
+        );
+        const upstreamBase = matched ? matched[1] : config.coreApiUrl;
         const targetUrl = `${upstreamBase}${request.url}`;
         const forwardHeaders: Record<string, string> = {
           authorization: authHeader,

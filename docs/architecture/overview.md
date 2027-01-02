@@ -32,7 +32,16 @@ flowchart TB
 
     GW -.->|OTel| OTel["OpenTelemetry Collector"]
     Core -.->|OTel| OTel
-    OTel -.->|Phase 5| Telemetry["Telemetry -> Anomaly -> Incident Engine -> Approval -> Remediator"]
+    AI -.->|OTel| OTel
+    Collab -.->|OTel| OTel
+    OTel -->|Prometheus Metrics| Prom[("Prometheus + SLO Alerts")]
+    OTel -->|telemetry| TP["Telemetry Processor"]
+    TP --> Anomaly["Anomaly Detector"]
+    Anomaly -->|anomaly.detected| Incident["Incident Engine (Runbook RAG)"]
+    Incident -->|pending proposal| Remediator["Remediator (Allowlist + Audit Log)"]
+    Web -->|Approve / Reject| GW
+    GW --> Incident
+    GW --> Remediator
 ```
 
 ## 2. Phase 1 (Foundations) Scope
@@ -110,7 +119,25 @@ Phase 4 satisfies:
 4. **Web UI (`apps/web`)**:
    - Agent "Propose Edit" flow with diff preview + Approve/Reject actions, plus Cost, Latency & Cache Savings dashboard.
 
-## 6. Design Invariants
+## 6. Phase 5 (Platform and Incidents) Scope
+
+Phase 5 satisfies:
+> **Done when:** an injected fault produces a grouped incident, a suggested cause, and an approved fix.
+
+### Phase 5 Additions
+
+1. **OpenTelemetry & Observability Stack (`infra/observability/`)**:
+   - Unified OTLP trace collection (`otel-collector`) across all services, Prometheus metric scraping + SLO error-budget alert rules (`slo-alerts.yml`), and Kafka telemetry pipelines.
+2. **Telemetry Processor (`services/telemetry-processor`) & Anomaly Detector (`services/anomaly`)**:
+   - Rolling SLI aggregation (`error_rate`, `p95_latency_ms`, `ai_spend_usd`, `error_budget_burn_rate`), `/metrics` export, and hybrid Z-score + SLO threshold detection generating deterministic `fingerprint` events.
+3. **Incident Engine (`services/incident-engine`)**:
+   - Deduplicates/groups repeated anomalies into one active incident by `fingerprint` and uses hybrid RAG over `docs/runbooks/*.md` + past incidents to generate `probable_cause`, citations, and a `pending` remediation proposal.
+4. **Safe Allowlisted Remediator (`services/remediator`)**:
+   - Enforces the fixed allowlist (`rollback`, `scale`, `cache_flush`, `feature_flag_off`), blocks execution until explicit human approval, applies the fix, and appends to the immutable audit log.
+5. **Ops & Incidents UI (`apps/web`)**:
+   - Live SLO dashboard, one-click fault injection demo, grouped incidents with runbook citations, and Approve/Reject remediation controls.
+
+## 7. Design Invariants
 
 - **CRDT-first collaboration**: Page content schema stores both rich-text JSON/Markdown representation (Phase 1) and reserves CRDT state columns for Yjs binary snapshots (Phase 2).
 - **ACL tags inside search**: Permissions are modeled explicitly on workspaces and pages from day one so Phase 3 indexers can attach ACL tags and filter inside search queries.

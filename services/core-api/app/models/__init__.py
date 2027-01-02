@@ -3,6 +3,7 @@
 from app.models.tenancy import (
     AgentEditProposal,
     AiUsageDaily,
+    Incident,
     Organization,
     OrganizationMembership,
     OrgRole,
@@ -10,6 +11,8 @@ from app.models.tenancy import (
     PageComment,
     PageShare,
     PageVersion,
+    RemediationAuditLog,
+    RemediationProposal,
     ShareRole,
     TenantQuota,
     User,
@@ -21,6 +24,7 @@ from app.models.tenancy import (
 __all__ = [
     "AgentEditProposal",
     "AiUsageDaily",
+    "Incident",
     "OrgRole",
     "Organization",
     "OrganizationMembership",
@@ -28,6 +32,8 @@ __all__ = [
     "PageComment",
     "PageShare",
     "PageVersion",
+    "RemediationAuditLog",
+    "RemediationProposal",
     "ShareRole",
     "TenantQuota",
     "User",

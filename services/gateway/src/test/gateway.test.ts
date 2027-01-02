@@ -161,3 +161,43 @@ test("gateway routes /api/v1/ai/* traffic to AI service with signed identity", a
   await app.close();
 });
 
+test("gateway routes Phase 5 /api/v1/incidents and /api/v1/remediations traffic", async () => {
+  const config = loadConfig({
+    INCIDENT_ENGINE_URL: "http://incident-engine:8006",
+    REMEDIATOR_URL: "http://remediator:8007",
+    INTERNAL_AUTH_SECRET: "test-gateway-secret",
+    OTEL_ENABLED: "false",
+  });
+
+  const captured: string[] = [];
+  const app = await buildApp({
+    config,
+    verifyToken: async () => ({ subject: "sub-sre", email: "sre@acme.test", displayName: "SRE" }),
+    fetchImpl: async (input) => {
+      captured.push(String(input));
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+
+  const r1 = await app.inject({
+    method: "GET",
+    url: "/api/v1/incidents",
+    headers: { authorization: "Bearer valid" },
+  });
+  const r2 = await app.inject({
+    method: "POST",
+    url: "/api/v1/remediations/prop-1/approve",
+    headers: { authorization: "Bearer valid" },
+  });
+  assert.equal(r1.statusCode, 200);
+  assert.equal(r2.statusCode, 200);
+  assert.deepEqual(captured, [
+    "http://incident-engine:8006/api/v1/incidents",
+    "http://remediator:8007/api/v1/remediations/prop-1/approve",
+  ]);
+  await app.close();
+});
+

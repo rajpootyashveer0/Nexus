@@ -1,6 +1,6 @@
-"""Liveness and readiness probe endpoints."""
+"""Liveness, readiness, and Prometheus metrics endpoints."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,4 +26,15 @@ async def readyz(db: AsyncSession = Depends(get_db)) -> dict[str, str]:
             detail="Database unavailable",
         ) from exc
     return {"status": "ready"}
+
+
+@router.get("/metrics")
+async def metrics() -> Response:
+    """Minimal Prometheus text exposition endpoint for service health."""
+    body = (
+        "# HELP nexus_service_up Whether nexus-core-api is serving traffic.\n"
+        "# TYPE nexus_service_up gauge\n"
+        'nexus_service_up{service="nexus-core-api"} 1\n'
+    )
+    return Response(content=body, media_type="text/plain; version=0.0.4")
 

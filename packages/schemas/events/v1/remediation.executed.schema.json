@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexus.dev/schemas/events/v1/remediation.executed.schema.json",
+  "title": "RemediationExecutedEventV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "audit_id",
+    "incident_id",
+    "proposal_id",
+    "action",
+    "target_service",
+    "approved_by",
+    "outcome",
+    "executed_at"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "minLength": 1 },
+    "event_type": { "type": "string", "const": "remediation.executed.v1" },
+    "audit_id": { "type": "string", "minLength": 1 },
+    "incident_id": { "type": "string", "minLength": 1 },
+    "proposal_id": { "type": "string", "minLength": 1 },
+    "action": { "type": "string", "enum": ["rollback", "scale", "cache_flush", "feature_flag_off"] },
+    "target_service": { "type": "string", "minLength": 1 },
+    "approved_by": { "type": "string", "minLength": 1 },
+    "outcome": { "type": "string", "enum": ["executed", "rejected", "failed"] },
+    "parameters": { "type": "object" },
+    "trace_id": { "type": ["string", "null"] },
+    "executed_at": { "type": "string", "format": "date-time" }
+  }
+}

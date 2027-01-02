@@ -187,6 +187,74 @@ export interface TenantQuota {
   updated_at: string;
 }
 
+export interface ServiceSliSnapshot {
+  service: string;
+  window_count: number;
+  error_count: number;
+  error_rate: number;
+  avg_latency_ms: number;
+  p95_latency_ms: number;
+  ai_spend_usd: number;
+  error_budget_remaining: number;
+  burn_rate: number;
+  updated_at: string;
+}
+
+export interface RunbookCitation {
+  source: string;
+  title: string;
+  excerpt: string;
+  score: number;
+}
+
+export interface IncidentRecord {
+  id: string;
+  fingerprint: string;
+  service: string;
+  severity: string;
+  status: string;
+  title: string;
+  summary: string;
+  probable_cause: string;
+  suggested_action: string;
+  runbook_citations: RunbookCitation[];
+  similar_incident_ids: string[];
+  anomaly_count: number;
+  proposal_id: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+export interface RemediationProposal {
+  id: string;
+  incident_id: string;
+  action: "rollback" | "scale" | "cache_flush" | "feature_flag_off";
+  target_service: string;
+  parameters: Record<string, unknown>;
+  status: string;
+  proposed_by: string;
+  approved_by_email: string | null;
+  approved_at: string | null;
+  executed_at: string | null;
+  result_summary: string;
+  created_at: string;
+}
+
+export interface RemediationAuditRecord {
+  id: string;
+  proposal_id: string;
+  incident_id: string;
+  action: string;
+  target_service: string;
+  actor_email: string;
+  outcome: string;
+  details: Record<string, unknown>;
+  trace_id: string | null;
+  created_at: string;
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -348,5 +416,27 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ monthly_ai_budget_usd: monthlyAiBudgetUsd }),
     }),
+  listSlis: () => apiFetch<ServiceSliSnapshot[]>("/telemetry/slis"),
+  injectFault: (payload: {
+    service: string;
+    fault_type: "error_burst" | "latency_spike" | "ai_spend_spike";
+    count?: number;
+  }) =>
+    apiFetch<{ ingested: number; snapshots: ServiceSliSnapshot[]; anomalies_triggered: unknown[] }>(
+      "/telemetry/inject-fault",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+  listIncidents: () => apiFetch<IncidentRecord[]>("/incidents"),
+  resolveIncident: (incidentId: string) =>
+    apiFetch<IncidentRecord>(`/incidents/${incidentId}/resolve`, { method: "POST" }),
+  listRemediations: () => apiFetch<RemediationProposal[]>("/remediations"),
+  approveRemediation: (proposalId: string) =>
+    apiFetch<RemediationProposal>(`/remediations/${proposalId}/approve`, { method: "POST" }),
+  rejectRemediation: (proposalId: string) =>
+    apiFetch<RemediationProposal>(`/remediations/${proposalId}/reject`, { method: "POST" }),
+  listRemediationAudits: () => apiFetch<RemediationAuditRecord[]>("/remediations/audit"),
 };
 
